@@ -40,14 +40,23 @@ Enter
 Wait+Screen /Staged Changes/
 Sleep 800ms
 
-# Comment on a working-tree line.
+# Comment on a working-tree line, and reference another file from the popup.
 Enter
 Sleep 1200ms
 Type "15G"
 Sleep 400ms
 Type ",a"
 Sleep 700ms
-Type "404s return HTML; this throws"
+Type "404s return HTML; see "
+Sleep 300ms
+Ctrl+F
+Wait+Screen /Reference a file/
+Sleep 500ms
+Type "http"
+Sleep 500ms
+Enter
+Sleep 900ms
+Type "for the error shape"
 Sleep 300ms
 Ctrl+S
 Sleep 900ms
@@ -69,6 +78,21 @@ Type "retries errors that can never succeed"
 Sleep 300ms
 Ctrl+S
 Sleep 1s
+
+# Browse the past comments in a fresh popup, then cancel: the history keys
+# walk back from the newest and forward again without adding a comment.
+Type ",A"
+Sleep 700ms
+Ctrl+P
+Sleep 900ms
+Ctrl+P
+Sleep 900ms
+Ctrl+N
+Sleep 900ms
+Escape
+Sleep 300ms
+Escape
+Sleep 800ms
 
 # Send both, and the agent pane comes back with the payload in its prompt.
 # Match a phrase short enough not to wrap in the agent pane.

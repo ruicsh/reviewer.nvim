@@ -14,6 +14,8 @@ repo="$here/work/acme-api"
 
 # reviewer.nvim keys its store by a hash of the repository root plus the branch.
 # Same formula as lua/reviewer/store.lua, so the demo starts with no comments.
+# The repository-wide comment history is dropped too: the recording shows the
+# two comments it just wrote, not leftovers from an earlier take.
 store="$HOME/.local/share/nvim/reviewer"
 if [ -d "$store" ]; then
   key="$(
@@ -26,6 +28,7 @@ print(format(h, "x"))
 PY
   )"
   rm -f "$store/$key-feature_retries.json"
+  rm -f "$store/history-$key.json"
 fi
 
 rm -rf "$repo"
