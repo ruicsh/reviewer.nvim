@@ -16,7 +16,7 @@ local rendered = {}
 ---autocmd, so positions are re-derived from the text instead of tracked, and
 ---the extmarks are rebuilt whenever the derivation changes.
 
----@class RevuePosition
+---@class RevoirPosition
 ---@field file string repository-relative path
 ---@field line number 0 for a file entry line, real file line for hunk lines
 ---@field side "old"|"new"
@@ -35,7 +35,7 @@ local HUNK_HEADER = "^@@ %-(%d+),?%d* %+(%d+),?%d* @@"
 ---is nil for lines that are not a comment target: headings, blanks, hunk
 ---headers, and `\ No newline` markers.
 ---@param lines string[]
----@param fn fun(lnum: number, pos: RevuePosition|nil)
+---@param fn fun(lnum: number, pos: RevoirPosition|nil)
 local function walk(lines, fn)
   local scope, file
   local old, new
@@ -90,7 +90,7 @@ end
 ---Derive the file position a status buffer line stands for.
 ---@param lines string[] buffer lines, 1-indexed
 ---@param lnum number cursor line
----@return RevuePosition|nil nil on a heading, blank line, or hunk header
+---@return RevoirPosition|nil nil on a heading, blank line, or hunk header
 function M.derive(lines, lnum)
   local found
   walk(lines, function(i, pos)
@@ -103,7 +103,7 @@ end
 
 ---Position at the cursor of a fugitive buffer.
 ---@param bufnr number
----@return RevuePosition|nil
+---@return RevoirPosition|nil
 function M.position(bufnr)
   bufnr = bufnr == 0 and vim.api.nvim_get_current_buf() or bufnr
   return M.derive(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), vim.api.nvim_win_get_cursor(0)[1])
@@ -173,8 +173,8 @@ end
 ---that crosses a collapsed hunk yields one run per visible stretch, so a box
 ---never highlights lines that belong to another file.
 ---@param lines string[]
----@param comments RevueComment[]
----@return { comment: RevueComment, row: number, last_row: number }[] runs
+---@param comments RevoirComment[]
+---@return { comment: RevoirComment, row: number, last_row: number }[] runs
 ---@return table<number, number> hidden line comments per entry row (0-based)
 function M.positions(lines, comments)
   local function key(file, scope)
@@ -252,7 +252,7 @@ end
 
 ---Identity of a render: the run rows plus the hidden counts. Two derivations
 ---with the same signature draw the same marks.
----@param runs { comment: RevueComment, row: number, last_row: number }[]
+---@param runs { comment: RevoirComment, row: number, last_row: number }[]
 ---@param hidden table<number, number>
 ---@return string
 local function signature(runs, hidden)
@@ -274,9 +274,9 @@ function M.refresh(bufnr)
     return
   end
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
-  local runs, hidden = M.positions(lines, require("revue.store").get_all())
+  local runs, hidden = M.positions(lines, require("revoir.store").get_all())
   rendered[bufnr] = signature(runs, hidden)
-  require("revue.marks").render_fugitive(bufnr, lines, runs, hidden)
+  require("revoir.marks").render_fugitive(bufnr, lines, runs, hidden)
 end
 
 ---Redraw only when the derived positions changed. Hunk expansion, collapse, and
@@ -288,18 +288,18 @@ function M.refresh_if_changed(bufnr)
     return
   end
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
-  local runs, hidden = M.positions(lines, require("revue.store").get_all())
+  local runs, hidden = M.positions(lines, require("revoir.store").get_all())
   local key = signature(runs, hidden)
   if rendered[bufnr] == key then
     return
   end
   rendered[bufnr] = key
-  require("revue.marks").render_fugitive(bufnr, lines, runs, hidden)
+  require("revoir.marks").render_fugitive(bufnr, lines, runs, hidden)
 end
 
 ---Row (1-based) showing a comment, exact line preferred over the file entry.
 ---@param lines string[]
----@param comment RevueComment
+---@param comment RevoirComment
 ---@return number|nil
 function M.find_row(lines, comment)
   local entry, any_entry, exact
@@ -327,17 +327,17 @@ end
 
 ---Row (1-based) in the current status buffer that shows a comment, falling
 ---back to the file's entry line when its hunk is collapsed.
----@param comment RevueComment
+---@param comment RevoirComment
 ---@return number|nil
 function M.row(comment)
   return M.find_row(vim.api.nvim_buf_get_lines(0, 0, -1, false), comment)
 end
 
 ---Jump to a comment in the status buffer of the same repository.
----@param comment RevueComment
+---@param comment RevoirComment
 ---@return boolean
 function M.jump(comment)
-  local root = require("revue.store").root()
+  local root = require("revoir.store").root()
   for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_loaded(bufnr) and M.matches(bufnr) then
       local same_repo = not root or M.repo_root(bufnr) == root
@@ -354,7 +354,7 @@ function M.jump(comment)
           pcall(vim.api.nvim_win_set_cursor, 0, { row, 0 })
           local pos = M.derive(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), row)
           if pos and pos.line == 0 then
-            require("revue.notify").notify(
+            require("revoir.notify").notify(
               "Hunk is collapsed: expand it with `>` to see the comment line",
               vim.log.levels.INFO
             )
@@ -378,7 +378,7 @@ local attached = {}
 ---sees all three (the buffer stays nomodifiable, and no autocmd fires).
 ---@param bufnr number
 function M.attach(bufnr)
-  require("revue.keymaps").attach(bufnr)
+  require("revoir.keymaps").attach(bufnr)
   if attached[bufnr] then
     return
   end
@@ -395,7 +395,7 @@ function M.attach(bufnr)
     on_detach = function()
       attached[bufnr] = nil
       rendered[bufnr] = nil
-      require("revue.keymaps").detach(bufnr)
+      require("revoir.keymaps").detach(bufnr)
     end,
   })
 end

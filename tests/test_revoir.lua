@@ -1,29 +1,43 @@
--- Run with `make test` (nvim --headless -l tests/test_revue.lua).
+-- Run with `make test` (nvim --headless -l tests/test_revoir.lua).
 vim.opt.rtp:append(vim.fn.getcwd())
 
-local store = require("revue.store")
-local send = require("revue.send")
-local location = require("revue.location")
-local fugitive = require("revue.sources.fugitive")
-local hooks = require("revue.hooks")
+local store = require("revoir.store")
+local send = require("revoir.send")
+local location = require("revoir.location")
+local fugitive = require("revoir.sources.fugitive")
+local hooks = require("revoir.hooks")
 
 local function eq(actual, expected, msg)
   assert(actual == expected, string.format("%s: expected %s, got %s", msg, tostring(expected), tostring(actual)))
 end
 
 local function main()
-  -- A store written under the old plugin name moves into the new directory,
-  -- and the old copy goes away, so comments survive the rename.
-  local legacy = vim.fn.stdpath("data") .. "/reviewer"
-  local current = vim.fn.stdpath("data") .. "/revue"
-  vim.fn.mkdir(legacy, "p")
-  local legacy_file = legacy .. "/hash-main.json"
-  local handle = assert(io.open(legacy_file, "w"))
-  handle:write("{}")
-  handle:close()
+  -- A store written under an old plugin name moves into the new directory, and
+  -- the old copy goes away, so comments survive a rename. Both earlier names
+  -- migrate, and the newest store wins a name collision.
+  local current = vim.fn.stdpath("data") .. "/revoir"
+
+  local function write_store(name, body)
+    local dir = vim.fn.stdpath("data") .. "/" .. name
+    vim.fn.mkdir(dir, "p")
+    local path = dir .. "/hash-main.json"
+    local handle = assert(io.open(path, "w"))
+    handle:write(body)
+    handle:close()
+    return path
+  end
+
+  local revue_file = write_store("revue", '{"from":"revue"}')
   store.setup({})
-  eq(vim.fn.filereadable(current .. "/hash-main.json"), 1, "store migration moves old files")
-  eq(vim.fn.filereadable(legacy_file), 0, "store migration removes the old copy")
+  eq(vim.fn.filereadable(current .. "/hash-main.json"), 1, "the revue store moves into revoir")
+  eq(vim.fn.filereadable(revue_file), 0, "the revue store is removed after the move")
+
+  local reviewer_file = write_store("reviewer", '{"from":"reviewer"}')
+  store.setup({})
+  local kept = assert(io.open(current .. "/hash-main.json"))
+  eq(kept:read("*a"), '{"from":"revue"}', "a newer store wins over an older one")
+  kept:close()
+  eq(vim.fn.filereadable(reviewer_file), 1, "the losing store is left in place rather than deleted")
 
   -- Fugitive status buffer: cursor line -> real file line, side, and scope.
   -- Expanded hunks are the real unified diff, so the `@@` header and the
@@ -94,8 +108,8 @@ local function main()
 
   -- codediff's first buffer row is both file line 1 and the file-comment anchor,
   -- so only there does `a` consult the file comment.
-  local codediff_source = require("revue.sources.codediff")
-  local hook_mod = require("revue.hooks")
+  local codediff_source = require("revoir.sources.codediff")
+  local hook_mod = require("revoir.hooks")
   local orig_get_cursor = hook_mod.get_cursor_position
   hook_mod.get_cursor_position = function()
     return "src/a.lua", 1, "new"
@@ -165,7 +179,7 @@ local function main()
   store.delete(duplicate.id)
 
   -- Retention is configurable: an age window and a count cap.
-  local history_file = vim.fn.glob(vim.fn.stdpath("data") .. "/revue/history-*.json", false, true)[1]
+  local history_file = vim.fn.glob(vim.fn.stdpath("data") .. "/revoir/history-*.json", false, true)[1]
   assert(history_file, "history file exists")
   vim.fn.writefile({
     vim.fn.json_encode({
@@ -211,7 +225,7 @@ local function main()
   store.setup({})
 
   -- Range marks: sign on the first line, box under the last, highlight between.
-  local marks = require("revue.marks")
+  local marks = require("revoir.marks")
   local marks_buf = vim.api.nvim_create_buf(false, true)
   local marks_lines = {}
   for i = 1, 25 do
@@ -219,7 +233,7 @@ local function main()
   end
   vim.api.nvim_buf_set_lines(marks_buf, 0, -1, false, marks_lines)
   marks.render_for_buffer(marks_buf, "new", "src/a.lua")
-  local ns = vim.api.nvim_create_namespace("revue")
+  local ns = vim.api.nvim_create_namespace("revoir")
   local sign_found, box_found, highlight_found = false, false, false
   for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(marks_buf, ns, 0, -1, { details = true })) do
     local row, details = mark[2], mark[4]
@@ -229,7 +243,7 @@ local function main()
     if row == 13 and details.virt_lines then
       box_found = true
     end
-    if row == 9 and details.end_row == 14 and details.hl_group == "RevueRange" then
+    if row == 9 and details.end_row == 14 and details.hl_group == "RevoirRange" then
       highlight_found = true
     end
   end
@@ -452,9 +466,9 @@ local function main()
   -- real file line with a scope.
   vim.api.nvim_set_current_buf(fug_buf)
   vim.api.nvim_win_set_cursor(0, { 7, 0 })
-  local resolved = require("revue.sources").resolve()
+  local resolved = require("revoir.sources").resolve()
   eq(resolved and resolved.name, "fugitive", "status buffer resolves to the fugitive source")
-  local fug_pos = require("revue.position").get()
+  local fug_pos = require("revoir.position").get()
   eq(fug_pos.file, "src/a.lua", "file derived from the status buffer")
   eq(fug_pos.line, 11, "file line derived from the status buffer")
   eq(fug_pos.side, "new", "side derived from the sigil")
@@ -463,7 +477,7 @@ local function main()
   vim.api.nvim_set_current_buf(prev_buf)
   vim.api.nvim_buf_delete(fug_buf, { force = true })
 
-  local files = vim.fn.glob(vim.fn.stdpath("data") .. "/revue/*feature-x.json", false, true)
+  local files = vim.fn.glob(vim.fn.stdpath("data") .. "/revoir/*feature-x.json", false, true)
   eq(#files, 1, "one branch-scoped store file")
 
   -- Successful send clears the store and the file. The payload is sidekick text
@@ -497,7 +511,7 @@ local function main()
   assert(sent:find("`src/a.lua:10-14`", 1, true), "range location in the payload")
   eq(sent_opts.name, "copilot", "configured tool is passed to sidekick")
   eq(store.count(), 0, "send clears comments")
-  eq(#vim.fn.glob(vim.fn.stdpath("data") .. "/revue/*feature-x.json", false, true), 0, "send removes store file")
+  eq(#vim.fn.glob(vim.fn.stdpath("data") .. "/revoir/*feature-x.json", false, true), 0, "send removes store file")
   assert(#store.history() > 0, "sending a review keeps the comment history for reuse")
 
   -- A comment records the code at its line and the HEAD it was written at, so a
@@ -643,7 +657,7 @@ local function main()
   eq(sent_opts.name, nil, "no tool option leaves the name to sidekick")
 
   -- The public option lives under `sidekick.tool`.
-  require("revue").setup({ sidekick = { tool = "claude" } })
+  require("revoir").setup({ sidekick = { tool = "claude" } })
   store.add("src/a.lua", 1, "nested option")
   send.to_sidekick()
   eq(sent_opts.name, "claude", "setup forwards sidekick.tool")
@@ -651,7 +665,7 @@ local function main()
   -- Keymap options override defaults, keep unset defaults, and `false`
   -- disables an action. Stub the codediff lifecycle the keymapper reads, as an
   -- inline-layout session: only the modified buffer exists.
-  local keymaps = require("revue.keymaps")
+  local keymaps = require("revoir.keymaps")
   local km_buf = vim.api.nvim_create_buf(false, true)
   package.preload["codediff.ui.lifecycle"] = function()
     return {
@@ -718,11 +732,11 @@ local function main()
   package.preload["codediff.ui.lifecycle"] = nil
 
   -- Visual range is normalized whichever way the selection was made.
-  local comments = require("revue.comments")
+  local comments = require("revoir.comments")
 
   -- The "already exists" warnings name the configured edit key, and stay quiet
   -- about it when the user disabled that key: never advertise a dead binding.
-  local position = require("revue.position")
+  local position = require("revoir.position")
   local orig_position_get = position.get
   local existing = store.add("hint.lua", 4, "keep")
   position.get = function()
@@ -881,7 +895,7 @@ local function main()
   end
 
   -- Visual-mode add stores the selection as a range through the popup.
-  local popup = require("revue.popup")
+  local popup = require("revoir.popup")
   local popup_open = popup.open
   popup.open = function(_, callback)
     callback("range note")
@@ -998,7 +1012,7 @@ local function main()
 
   vim.bo[source_buf].filetype = "lua"
 
-  local rows_source = require("revue.sources.buffer")
+  local rows_source = require("revoir.sources.buffer")
   local rows_first, rows_last = rows_source.rows({ file = "src/x.lua", line = 10, end_line = 12, side = "new" })
   eq(rows_first, 10, "a range maps to its first buffer row")
   eq(rows_last, 12, "a range maps to its last buffer row")
@@ -1114,7 +1128,7 @@ local function main()
   -- keep the store keyed to the real test repo.
   local lifecycle_mock = package.loaded["codediff.ui.lifecycle"]
   package.loaded["codediff.ui.lifecycle"] = nil
-  local reference = require("revue.reference")
+  local reference = require("revoir.reference")
 
   reference.setup(function(cb)
     cb("src/x.lua")
@@ -1138,7 +1152,7 @@ local function main()
   -- reference and not as ordinary text.
   local highlighted
   for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(ref_buf, -1, 0, -1, { details = true })) do
-    if mark[4].hl_group == "RevueReference" then
+    if mark[4].hl_group == "RevoirReference" then
       highlighted = mark
     end
   end
@@ -1163,7 +1177,7 @@ local function main()
     "a non-path reference is not inserted"
   )
   for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(bad_buf, -1, 0, -1, { details = true })) do
-    assert(mark[4].hl_group ~= "RevueReference", "a rejected reference is not highlighted")
+    assert(mark[4].hl_group ~= "RevoirReference", "a rejected reference is not highlighted")
   end
   popup_keys("<Esc>")
 
@@ -1193,7 +1207,7 @@ local function main()
 
   -- Silence info and warning messages; errors still show so a failed send is
   -- never invisible.
-  local reporter = require("revue.notify")
+  local reporter = require("revoir.notify")
   local seen = {}
   local prev_notify = vim.notify
   vim.notify = function(msg, level)
@@ -1226,7 +1240,7 @@ local function main()
   store.load()
   eq(store.count(), 0, "no leak into another branch")
   store.add("src/a.lua", 1, "branch y note")
-  local y_files = vim.fn.glob(vim.fn.stdpath("data") .. "/revue/*feature-y.json", false, true)
+  local y_files = vim.fn.glob(vim.fn.stdpath("data") .. "/revoir/*feature-y.json", false, true)
   eq(#y_files, 1, "branch-scoped store file for second branch")
 
   git("checkout", "-q", "feature-x")
@@ -1298,7 +1312,7 @@ local function main()
   vim.wait(100)
   vim.api.nvim_win_set_cursor(0, { 2, 0 })
 
-  local buffer_source = require("revue.sources.buffer")
+  local buffer_source = require("revoir.sources.buffer")
   eq(buffer_source.matches(0), true, "a normal file in the repo is a note surface")
   local note_position = buffer_source.position(0)
   eq(note_position.file, "note.lua", "note path is repository-relative")
@@ -1317,7 +1331,7 @@ local function main()
   popup.open = function(_, callback)
     callback("this helper is wrong")
   end
-  vim.cmd("Revue note")
+  vim.cmd("Revoir note")
   popup.open = note_popup
   vim.wait(100)
 
@@ -1349,7 +1363,7 @@ local function main()
     eq(initial_text, "this helper is wrong", "the command reopens the note under the cursor")
     callback("still wrong")
   end
-  vim.cmd("Revue note")
+  vim.cmd("Revoir note")
   popup.open = note_popup
   eq(store.get_at_line("note.lua", 3, "new").text, "still wrong", "the command updates an existing note")
 
@@ -1379,7 +1393,7 @@ local function main()
   local second_buf = vim.fn.bufadd(other_repo .. "/other.lua")
   vim.fn.bufload(second_buf)
   local review_root = store.root()
-  require("revue")._attach_buffer(second_buf)
+  require("revoir")._attach_buffer(second_buf)
   eq(store.root(), review_root, "another repository's file keeps the in-flight review")
   eq(store.count(), 1, "the in-flight review keeps its comments")
   vim.api.nvim_buf_delete(second_buf, { force = true })
@@ -1388,7 +1402,7 @@ local function main()
   store.delete(note.id)
   vim.cmd("bwipeout!")
 
-  -- Opening an explorer session leaves the cursor in the file list; revue
+  -- Opening an explorer session leaves the cursor in the file list; revoir
   -- only moves into the diff pane when no panel owns the focus.
   local pane = vim.api.nvim_get_current_win()
   vim.cmd("vsplit")
@@ -1417,11 +1431,11 @@ local function main()
   eq(vim.api.nvim_get_current_win(), other, "without a panel the diff pane takes focus")
   vim.api.nvim_win_close(other, true)
 
-  -- :checkhealth revue names the plugin internals revue depends on, so a
+  -- :checkhealth revoir names the plugin internals revoir depends on, so a
   -- codediff API change reports "get_session is missing" instead of failing
   -- later on :CodeDiff. A stub lifecycle with no get_session must surface as an
   -- error naming it.
-  local health = require("revue.health")
+  local health = require("revoir.health")
   local report = { sections = {}, errors = {} }
   local function record(level)
     return function(msg)
@@ -1448,7 +1462,7 @@ local function main()
   package.loaded[key] = nil
   local checked, check_err = pcall(health.check, out)
   package.preload[key], package.loaded[key] = saved_preload, saved_loaded
-  assert(checked, ":checkhealth revue must not raise: " .. tostring(check_err))
+  assert(checked, ":checkhealth revoir must not raise: " .. tostring(check_err))
 
   for _, section in ipairs({ "Neovim", "git", "codediff.nvim", "fugitive (vim-fugitive)", "sidekick.nvim (send)" }) do
     assert(report.sections[section], "health check reports the " .. section .. " section")
@@ -1469,8 +1483,8 @@ end
 
 local ok, err = xpcall(main, debug.traceback)
 if not ok then
-  io.stderr:write("revue tests failed: " .. tostring(err) .. "\n")
+  io.stderr:write("revoir tests failed: " .. tostring(err) .. "\n")
   os.exit(1)
 end
-print("revue tests: OK")
+print("revoir tests: OK")
 os.exit(0)

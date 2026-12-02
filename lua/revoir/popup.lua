@@ -1,12 +1,12 @@
-local reference = require("revue.reference")
+local reference = require("revoir.reference")
 
 local M = {}
 
----Extmarks that keep the `RevueReference` highlight on inserted references.
-local reference_ns = vim.api.nvim_create_namespace("revue.reference")
+---Extmarks that keep the `RevoirReference` highlight on inserted references.
+local reference_ns = vim.api.nvim_create_namespace("revoir.reference")
 
 ---Extmarks that highlight the commented rows in the code preview.
-local preview_ns = vim.api.nvim_create_namespace("revue.preview")
+local preview_ns = vim.api.nvim_create_namespace("revoir.preview")
 
 local defaults = {
   prev_history = "<C-p>",
@@ -150,7 +150,7 @@ function M.open(initial_text, callback, history, preview)
       -- block whatever the file's highlighting does.
       vim.api.nvim_buf_set_extmark(preview_buf, preview_ns, preview_first - 1 - mark_offset, 0, {
         end_row = preview_last - mark_offset,
-        hl_group = "RevueRange",
+        hl_group = "RevoirRange",
         priority = 101,
       })
     end
@@ -264,7 +264,7 @@ function M.open(initial_text, callback, history, preview)
     vim.api.nvim_buf_set_lines(buf, row - 1, row, false, { line:sub(1, col) .. text .. line:sub(col + 1) })
     vim.api.nvim_buf_set_extmark(buf, reference_ns, row - 1, col, {
       end_col = col + (hl_len or #text),
-      hl_group = "RevueReference",
+      hl_group = "RevoirReference",
     })
     resume_insert({ row, col + #text })
   end

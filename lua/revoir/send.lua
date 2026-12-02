@@ -1,13 +1,13 @@
 local M = {}
 
-local store = require("revue.store")
-local marks = require("revue.marks")
-local location = require("revue.location")
+local store = require("revoir.store")
+local marks = require("revoir.marks")
+local location = require("revoir.location")
 
 ---@type { tool?: string }
 local opts = {}
 
-local notify = require("revue.notify").notify
+local notify = require("revoir.notify").notify
 
 ---Configure the send target. `tool` is a sidekick tool name (e.g. `copilot`);
 ---when nil, sidekick uses whichever tool it has selected.
@@ -22,7 +22,7 @@ end
 ---and answers with a review instead of changing the code. The rest of the
 ---header names the state the line numbers refer to, so the agent reads the
 ---right tree.
----@param all RevueComment[]
+---@param all RevoirComment[]
 ---@return string
 local function header(all)
   local first = "Comments from a code review. Apply each one to the code; do not review the code."
@@ -49,7 +49,7 @@ end
 
 ---The code the comment was written on, quoted under it. One line pins the
 ---context; trailing whitespace is dropped and a blank line quotes nothing.
----@param comment RevueComment
+---@param comment RevoirComment
 ---@return string|nil
 local function quote(comment)
   if not comment.excerpt then
@@ -66,8 +66,8 @@ end
 ---comment carrying an excerpt can be checked; an old-side or revision comment
 ---has no file to compare against and is never reported. One read per file and
 ---scope keeps a large diff from being re-read for every comment.
----@param all RevueComment[]
----@return RevueComment[]
+---@param all RevoirComment[]
+---@return RevoirComment[]
 function M.find_drifted(all)
   local out = {}
   local cache = {}
@@ -91,7 +91,7 @@ end
 ---Ask once, before sending, when a commented line changed under its comment.
 ---The agent would apply the comment to different code, so this is the one
 ---confirmation worth showing even with `silent` on.
----@param all RevueComment[]
+---@param all RevoirComment[]
 ---@return boolean send
 local function confirm_anchors(all)
   local stale = M.find_drifted(all)
@@ -130,7 +130,7 @@ end
 
 ---Plain-text markdown payload, the form documented in the README. Sidekick gets
 ---`payload_text` chunks instead, which can carry file references.
----@param all? RevueComment[] defaults to the stored comments
+---@param all? RevoirComment[] defaults to the stored comments
 ---@return string
 function M.generate_markdown(all)
   all = all or store.get_all()
@@ -178,7 +178,7 @@ end
 ---the plain form: their line is gone from it. A staged comment keeps it too while
 ---the file has unstaged edits, since only the plain form names the index.
 ---@param Loc table `sidekick.cli.context.location`
----@param comment RevueComment
+---@param comment RevoirComment
 ---@param root string repository root
 ---@param clean table<string, boolean> per-send cache for the index check
 ---@return sidekick.Text|nil
@@ -206,7 +206,7 @@ end
 ---Payload as sidekick text chunks, so each tool formats its own file reference
 ---(`sidekick.cli.context.location` tags the chunks and `tool:format` rewrites
 ---them). Without the location context, positions fall back to the plain form.
----@param all RevueComment[]
+---@param all RevoirComment[]
 ---@return sidekick.Text[]
 local function payload_text(all)
   local root = store.root()

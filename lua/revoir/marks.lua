@@ -1,8 +1,8 @@
 local M = {}
 
-local store = require("revue.store")
+local store = require("revoir.store")
 
-local ns_id = vim.api.nvim_create_namespace("revue")
+local ns_id = vim.api.nvim_create_namespace("revoir")
 
 ---Split a word wider than the box on character boundaries so a long token
 ---cannot overflow the line.
@@ -133,12 +133,12 @@ local function build_box(text, content_width)
   width = math.max(width, 20)
 
   local virt_lines = {}
-  table.insert(virt_lines, { { "╭" .. string.rep("─", width + 2) .. "╮", "RevueComment" } })
+  table.insert(virt_lines, { { "╭" .. string.rep("─", width + 2) .. "╮", "RevoirComment" } })
   for _, line in ipairs(lines) do
     local padding = width - vim.fn.strdisplaywidth(line)
-    table.insert(virt_lines, { { "│ " .. line .. string.rep(" ", padding) .. " │", "RevueComment" } })
+    table.insert(virt_lines, { { "│ " .. line .. string.rep(" ", padding) .. " │", "RevoirComment" } })
   end
-  table.insert(virt_lines, { { "╰" .. string.rep("─", width + 2) .. "╯", "RevueComment" } })
+  table.insert(virt_lines, { { "╰" .. string.rep("─", width + 2) .. "╯", "RevoirComment" } })
   return virt_lines
 end
 
@@ -161,7 +161,7 @@ function M.render_for_buffer(bufnr, side, file, scope)
     if comment.line == 0 then
       pcall(vim.api.nvim_buf_set_extmark, bufnr, ns_id, 0, 0, {
         sign_text = "●",
-        sign_hl_group = "RevueComment",
+        sign_hl_group = "RevoirComment",
         virt_lines = virt_lines,
         virt_lines_above = true,
       })
@@ -188,12 +188,12 @@ function M.render_for_buffer(bufnr, side, file, scope)
           pcall(vim.api.nvim_buf_set_extmark, bufnr, ns_id, row, 0, {
             end_row = math.min(last_row + 1, line_count),
             end_col = 0,
-            hl_group = "RevueRange",
+            hl_group = "RevoirRange",
             hl_eol = true,
           })
         end
         -- Sign on the first line, comment box under the last one.
-        local sign = { sign_text = "●", sign_hl_group = "RevueComment" }
+        local sign = { sign_text = "●", sign_hl_group = "RevoirComment" }
         if last_row == row then
           sign.virt_lines = virt_lines
           sign.virt_lines_above = false
@@ -214,7 +214,7 @@ end
 ---so a commit's comments never land in a working-tree pane.
 ---@param scope? string
 function M.refresh(scope)
-  local hooks = require("revue.hooks")
+  local hooks = require("revoir.hooks")
   local orig_buf, mod_buf = hooks.get_buffers()
   local orig_path, mod_path = hooks.get_paths()
   if orig_buf then
@@ -231,7 +231,7 @@ end
 ---file's entry line instead of vanishing.
 ---@param bufnr number
 ---@param lines? string[] buffer lines, already fetched by the caller
----@param runs? { comment: RevueComment, row: number, last_row: number }[]
+---@param runs? { comment: RevoirComment, row: number, last_row: number }[]
 ---@param hidden? table<number, number>
 function M.render_fugitive(bufnr, lines, runs, hidden)
   if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then
@@ -243,7 +243,7 @@ function M.render_fugitive(bufnr, lines, runs, hidden)
     lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
   end
   if not runs then
-    runs, hidden = require("revue.sources.fugitive").positions(lines, store.get_all())
+    runs, hidden = require("revoir.sources.fugitive").positions(lines, store.get_all())
   end
 
   local signed = {}
@@ -256,7 +256,7 @@ function M.render_fugitive(bufnr, lines, runs, hidden)
     local hidden_here = hidden[run.row]
     if hidden_here then
       for _, line in ipairs(wrap(string.format("  (%d in a collapsed hunk)", hidden_here), width)) do
-        table.insert(virt_lines, { { line, "RevueComment" } })
+        table.insert(virt_lines, { { line, "RevoirComment" } })
       end
     end
     if run.last_row > run.row then
@@ -264,13 +264,13 @@ function M.render_fugitive(bufnr, lines, runs, hidden)
       pcall(vim.api.nvim_buf_set_extmark, bufnr, ns_id, run.row, 0, {
         end_row = math.min(run.last_row + 1, #lines),
         end_col = 0,
-        hl_group = "RevueRange",
+        hl_group = "RevoirRange",
         hl_eol = true,
       })
     end
     pcall(vim.api.nvim_buf_set_extmark, bufnr, ns_id, run.last_row, 0, {
       sign_text = "●",
-      sign_hl_group = "RevueComment",
+      sign_hl_group = "RevoirComment",
       virt_lines = virt_lines,
       virt_lines_above = false,
     })
@@ -281,7 +281,7 @@ function M.render_fugitive(bufnr, lines, runs, hidden)
     if not signed[row] then
       pcall(vim.api.nvim_buf_set_extmark, bufnr, ns_id, row, 0, {
         sign_text = count > 9 and "9+" or tostring(count),
-        sign_hl_group = "RevueComment",
+        sign_hl_group = "RevoirComment",
       })
     end
   end

@@ -1,7 +1,7 @@
 local M = {}
 
-local comments = require("revue.comments")
-local send = require("revue.send")
+local comments = require("revoir.comments")
+local send = require("revoir.send")
 
 ---@type table<number, string[]>
 local keymapped = {}
@@ -24,7 +24,7 @@ local function clear_buffer(bufnr)
   keymapped[bufnr] = nil
 end
 
----@class RevueKeys
+---@class RevoirKeys
 ---@field add_comment string|false Keymap for adding a comment at the cursor; `false` disables it
 ---@field file_comment string|false Keymap for adding/editing a file-level comment
 ---@field edit_comment string|false Keymap for editing the comment at the cursor
@@ -39,7 +39,7 @@ end
 ---@field reference string|false Popup key for inserting a file reference
 ---@field preview string|false Popup key for focusing the code preview
 
----@type RevueKeys
+---@type RevoirKeys
 local defaults = {
   add_comment = "<localleader>a",
   file_comment = "<localleader>A",
@@ -56,12 +56,12 @@ local defaults = {
   preview = "<C-w>",
 }
 
----@type RevueKeys
+---@type RevoirKeys
 local config = vim.deepcopy(defaults)
 
 ---Override the buffer-local keymaps. Omitted keys keep their default; `false`
 ---disables a keymap.
----@param opts? RevueKeys
+---@param opts? RevoirKeys
 function M.setup(opts)
   config = vim.tbl_extend("force", vim.deepcopy(defaults), opts or {})
 end
@@ -131,7 +131,7 @@ local function set_buffer_keymaps(bufnr)
     send.to_sidekick()
   end, "Send comments to sidekick")
   set("close_review", function()
-    require("revue").close()
+    require("revoir").close()
   end, "Close review")
 
   keymapped[bufnr] = mapped

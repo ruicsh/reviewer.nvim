@@ -1,4 +1,4 @@
-# revue.nvim Makefile
+# revoir.nvim Makefile
 # Branch-scoped review comments for codediff.nvim
 
 .PHONY: test test-file test-fugitive test-codediff lint format check demo help
@@ -9,13 +9,13 @@
 # Run the test suite in a throwaway data dir
 test:
 	@TMP=$$(mktemp -d); \
-	XDG_DATA_HOME=$$TMP/data nvim --headless -u NONE --noplugin -l tests/test_revue.lua; \
+	XDG_DATA_HOME=$$TMP/data nvim --headless -u NONE --noplugin -l tests/test_revoir.lua; \
 	status=$$?; rm -rf $$TMP; exit $$status
 
-# Run one test file (usage: make test-file FILE=tests/test_revue.lua)
+# Run one test file (usage: make test-file FILE=tests/test_revoir.lua)
 test-file:
 	@if [ -z "$(FILE)" ]; then \
-		echo "Usage: make test-file FILE=tests/test_revue.lua"; \
+		echo "Usage: make test-file FILE=tests/test_revoir.lua"; \
 		exit 1; \
 	fi
 	@TMP=$$(mktemp -d); \
@@ -54,7 +54,7 @@ demo:
 
 # Display help
 help:
-	@echo "revue.nvim - Available targets:"
+	@echo "revoir.nvim - Available targets:"
 	@echo ""
 	@echo "  make test              Run the test suite"
 	@echo "  make test-file FILE=   Run a specific test file"
@@ -67,5 +67,5 @@ help:
 	@echo "  make help              Show this help message"
 	@echo ""
 	@echo "Examples:"
-	@echo "  make test-file FILE=tests/test_revue.lua"
+	@echo "  make test-file FILE=tests/test_revoir.lua"
 	@echo "  make check"

@@ -3,7 +3,7 @@
 --
 -- This is the end-to-end check for the fugitive source: real status buffer,
 -- real `@@` hunks, real expansion and collapse. The pure derivation is covered
--- by tests/test_revue.lua; here the buffer mechanics are.
+-- by tests/test_revoir.lua; here the buffer mechanics are.
 vim.opt.rtp:append(vim.fn.getcwd())
 
 local function find_fugitive()
@@ -37,9 +37,9 @@ local function find_line(lines, text, after)
   end
 end
 
----Extmarks of the revue namespace at `row`.
+---Extmarks of the revoir namespace at `row`.
 local function marks_at(bufnr, row)
-  local ns = vim.api.nvim_create_namespace("revue")
+  local ns = vim.api.nvim_create_namespace("revoir")
   local out = {}
   for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(bufnr, ns, 0, -1, { details = true })) do
     if mark[2] == row then
@@ -99,7 +99,7 @@ local function main()
   vim.fn.writefile({ "a", "B2", "c", "d", "e" }, repo .. "/src/a.lua")
   vim.fn.chdir(repo)
 
-  require("revue").setup({})
+  require("revoir").setup({})
   vim.cmd("Git")
   vim.wait(1000, function()
     return vim.bo.filetype == "fugitive"
@@ -110,7 +110,7 @@ local function main()
   -- The FileType handler attaches asynchronously; wait for the keys rather than
   -- for the filetype.
   vim.wait(1000, function()
-    return require("revue.keymaps").is_attached(bufnr)
+    return require("revoir.keymaps").is_attached(bufnr)
   end)
   local function lines()
     return vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
@@ -141,15 +141,15 @@ local function main()
 
   -- The cursor on `+B2` maps to file line 2 on the new side, in the staged scope.
   vim.api.nvim_win_set_cursor(0, { added, 0 })
-  local pos = require("revue.position").get()
+  local pos = require("revoir.position").get()
   eq(pos.file, "src/a.lua", "file from the status buffer")
   eq(pos.line, 2, "file line from the hunk header")
   eq(pos.side, "new", "new side from the added line")
   eq(pos.scope, "staged", "scope from the section heading")
 
   -- A stored comment renders on the derived row.
-  local store = require("revue.store")
-  local fugitive = require("revue.sources.fugitive")
+  local store = require("revoir.store")
+  local fugitive = require("revoir.sources.fugitive")
   store.add("src/a.lua", 2, "check this line", "new", nil, "staged")
   fugitive.refresh(bufnr)
   eq(has_box(bufnr, added - 1), true, "box on the added line")

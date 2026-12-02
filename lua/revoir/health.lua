@@ -1,6 +1,6 @@
----`:checkhealth revue` — report the versions and plugin internals revue reads.
+---`:checkhealth revoir` — report the versions and plugin internals revoir reads.
 ---
----revue leans on codediff's lifecycle and on fugitive's status buffer. When
+---revoir leans on codediff's lifecycle and on fugitive's status buffer. When
 ---either changes shape, the failure surfaces later as a cryptic error on
 ---`:CodeDiff`, not as "codediff changed its API". This check names the missing
 ---function instead.
@@ -8,7 +8,7 @@ local M = {}
 
 local MIN_NVIM = "0.10"
 
----codediff functions revue calls unconditionally. A missing one breaks the
+---codediff functions revoir calls unconditionally. A missing one breaks the
 ---codediff source outright.
 local LIFECYCLE_REQUIRED = {
   "get_session",
@@ -18,7 +18,7 @@ local LIFECYCLE_REQUIRED = {
   "get_windows",
 }
 
----codediff functions revue calls only when present; their absence degrades a
+---codediff functions revoir calls only when present; their absence degrades a
 ---feature instead of breaking review. `any` lists alternatives: one is enough.
 local LIFECYCLE_OPTIONAL = {
   { any = { "get_explorer", "get_panel" }, feature = "jumping to a comment from the explorer" },
@@ -45,7 +45,7 @@ local function nvim_check(out)
     out.ok("Neovim >= " .. MIN_NVIM)
   else
     out.error("Neovim >= " .. MIN_NVIM .. " is required", {
-      "revue.nvim uses APIs added in " .. MIN_NVIM .. "; upgrade Neovim.",
+      "revoir.nvim uses APIs added in " .. MIN_NVIM .. "; upgrade Neovim.",
     })
   end
 end
@@ -55,7 +55,7 @@ local function git_check(out)
   out.start("git")
   if vim.fn.executable("git") ~= 1 then
     out.error("git not found in PATH", {
-      "revue reads branches, diffs, and file contents through git; install it.",
+      "revoir reads branches, diffs, and file contents through git; install it.",
     })
     return
   end
@@ -77,8 +77,8 @@ local function require_function(out, mod, name, label)
     return true
   end
   out.error(string.format("%s.%s() is missing (API changed)", label, name), {
-    "revue.nvim expects " .. label .. " to provide " .. name .. "().",
-    "Update revue.nvim or pin the plugin to a supported version.",
+    "revoir.nvim expects " .. label .. " to provide " .. name .. "().",
+    "Update revoir.nvim or pin the plugin to a supported version.",
   })
   return false
 end
@@ -91,8 +91,8 @@ local function codediff_check(out)
   if not ok then
     if has_core then
       out.error("codediff.nvim is installed but codediff.ui.lifecycle is missing", {
-        "revue.nvim reads sessions, panes, and revisions from that module.",
-        "Update revue.nvim or pin codediff.nvim to a supported version.",
+        "revoir.nvim reads sessions, panes, and revisions from that module.",
+        "Update revoir.nvim or pin codediff.nvim to a supported version.",
       })
     else
       out.warn("codediff.nvim not found (optional)", {
@@ -153,8 +153,8 @@ local function fugitive_check(out)
   out.ok("vim-fugitive found")
   if not has_worktree then
     out.error("FugitiveWorkTree() is missing (API changed)", {
-      "revue.nvim uses it to key comments to the right repository.",
-      "Update revue.nvim or pin vim-fugitive to a supported version.",
+      "revoir.nvim uses it to key comments to the right repository.",
+      "Update revoir.nvim or pin vim-fugitive to a supported version.",
     })
   end
   if not has_command then
@@ -182,7 +182,7 @@ local function sidekick_check(out)
   end
 end
 
----Entry point for `:checkhealth revue`.
+---Entry point for `:checkhealth revoir`.
 ---@param out? table health reporter; tests pass a stub
 function M.check(out)
   out = out or reporter()

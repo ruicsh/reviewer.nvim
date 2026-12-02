@@ -1,13 +1,13 @@
 local M = { name = "buffer", note_surface = true }
 
-local marks = require("revue.marks")
-local store = require("revue.store")
+local marks = require("revoir.marks")
+local store = require("revoir.store")
 
 ---Extmarks that follow a note through edits. A normal buffer is not a rendered
 ---view like a diff or a status buffer, so its line numbers are not derivable
 ---from the text: they are anchored to the line the note was written on and
 ---read back on every refresh, then written to the store.
-local anchor_ns = vim.api.nvim_create_namespace("revue.anchor")
+local anchor_ns = vim.api.nvim_create_namespace("revoir.anchor")
 
 ---@type table<number, boolean>
 local attached = {}
@@ -15,7 +15,7 @@ local attached = {}
 ---@type table<number, table<string, { first: number, last?: number }>> comment id -> anchors
 local tracked = {}
 
-local augroup = vim.api.nvim_create_augroup("revue_buffer_source", { clear = true })
+local augroup = vim.api.nvim_create_augroup("revoir_buffer_source", { clear = true })
 
 ---Resolved repository roots, keyed by buffer. A normal buffer enters very
 ---often, and `git rev-parse` is a subprocess: resolve it once per buffer and
@@ -139,7 +139,7 @@ end
 
 ---Position at the cursor of a normal file buffer: a working-tree line.
 ---@param bufnr? number
----@return RevuePosition|nil
+---@return RevoirPosition|nil
 function M.position(bufnr)
   bufnr = target(bufnr)
   local file = M.file(bufnr)
@@ -321,7 +321,7 @@ function M.attach(bufnr)
 end
 
 ---Buffer row (1-based) of a note.
----@param comment RevueComment
+---@param comment RevoirComment
 ---@return number|nil
 function M.row(comment)
   return comment.line == 0 and 1 or comment.line
@@ -329,7 +329,7 @@ end
 
 ---First and last buffer rows of a note. A normal buffer holds the file content,
 ---so a file line is a buffer row and a range maps row for row.
----@param comment RevueComment
+---@param comment RevoirComment
 ---@return number|nil
 ---@return number|nil
 function M.rows(comment)
@@ -346,7 +346,7 @@ end
 ---Open the note's file and put the cursor on it. Only a working-tree comment
 ---belongs in a normal buffer: a staged or revision comment has to be shown by
 ---the source that owns that slice.
----@param comment RevueComment
+---@param comment RevoirComment
 ---@return boolean
 function M.jump(comment)
   if comment.scope and comment.scope ~= "" then

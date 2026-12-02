@@ -1,4 +1,4 @@
-# revue.nvim
+# revoir.nvim
 
 Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/codediff.nvim) and [fugitive](https://github.com/tpope/vim-fugitive). Comment inline on a diff or note any file in the repository, then send all comments to [sidekick.nvim](https://github.com/folke/sidekick.nvim) with one key.
 
@@ -15,7 +15,7 @@ Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/cod
 
 ```lua
 {
-  "ruicsh/revue.nvim",
+  "ruicsh/revoir.nvim",
   dependencies = {
     { "esmuellert/codediff.nvim", optional = true },
     { "tpope/vim-fugitive", optional = true },
@@ -26,7 +26,7 @@ Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/cod
 }
 ```
 
-Load the plugin before opening a review surface (`VeryLazy` or `lazy = false`); review keys are buffer-local to the diff and status buffers. revue.nvim follows the current codediff tab. sidekick.nvim loads on demand and is only needed to send.
+Load the plugin before opening a review surface (`VeryLazy` or `lazy = false`); review keys are buffer-local to the diff and status buffers. revoir.nvim follows the current codediff tab. sidekick.nvim loads on demand and is only needed to send.
 
 ## Versioning
 
@@ -38,7 +38,7 @@ Releases follow semantic versioning and are tagged `vX.Y.Z`; the changelog is ge
 | ----------------------------- | -------------------------------------------------- |
 | codediff diff (both layouts)  | the codediff lifecycle: window → side, path → file |
 | fugitive `:Git` status buffer | the buffer text: `@@` headers and sigils           |
-| any file buffer (`:Revue note`) | the cursor line, anchored through edits          |
+| any file buffer (`:Revoir note`) | the cursor line, anchored through edits          |
 
 A fugitive status buffer renders git: file entries, section headings, and, after `>` expands a hunk, the unified diff. A hunk-line comment is stored as the *file* line and side from the `@@ -a,b +c,d @@` header. A file-entry comment is file-level (line 0). A comment in a collapsed hunk shows a count until expanded.
 
@@ -48,7 +48,7 @@ Staged and unstaged are separate scopes: the same line appears in both with diff
 
 codediff panes that do not show the working tree get the same treatment: `staged`, `commit:abc1234`, `rev:abc1234..def5678`, `conflict:2`. A working-tree diff stays unscoped.
 
-`:Revue note` in any file buffer of the repository adds a note on the cursor line without opening a diff. Notes are working-tree line comments, so a note and a working-tree diff comment on the same line are one comment. The note is anchored to its line with an extmark: inserting or deleting lines above it moves the note, and `:write` records the new line number. Running the command on a line that already has a note edits it. Notes show up in `[n`/`]n`, the comment list, and the send payload like any other comment.
+`:Revoir note` in any file buffer of the repository adds a note on the cursor line without opening a diff. Notes are working-tree line comments, so a note and a working-tree diff comment on the same line are one comment. The note is anchored to its line with an extmark: inserting or deleting lines above it moves the note, and `:write` records the new line number. Running the command on a line that already has a note edits it. Notes show up in `[n`/`]n`, the comment list, and the send payload like any other comment.
 
 ## Options
 
@@ -112,23 +112,23 @@ opts = {
 | `<C-f>`           | `reference`           | Popup: insert a reference to another file                    |
 | `<C-w>`           | `preview`             | Popup: focus the code preview to scroll                      |
 
-Diff buffers stay editable: no plugin key shadows a normal Vim editing key. In a fugitive status buffer `close_review` clears comments and detaches keys without closing the tab. `:Revue note` is a command, not a keymap, so it works in ordinary file buffers without adding bindings there.
+Diff buffers stay editable: no plugin key shadows a normal Vim editing key. In a fugitive status buffer `close_review` clears comments and detaches keys without closing the tab. `:Revoir note` is a command, not a keymap, so it works in ordinary file buffers without adding bindings there.
 
-`add_comment` works in visual mode: select lines, press `<localleader>a`. Ranges are line-based; a character-wise selection comments every line it touches. In a fugitive hunk the selection maps to file lines; a selection spanning both sides is refused, not guessed. The box sits under the last selected line; the range is highlighted with `RevueRange` (linked to `Visual`). Edit and delete find a range comment from any line it covers.
+`add_comment` works in visual mode: select lines, press `<localleader>a`. Ranges are line-based; a character-wise selection comments every line it touches. In a fugitive hunk the selection maps to file lines; a selection spanning both sides is refused, not guessed. The box sits under the last selected line; the range is highlighted with `RevoirRange` (linked to `Visual`). Edit and delete find a range comment from any line it covers.
 
-`<localleader>` is resolved when keys are installed (codediff session open), so set `vim.g.maplocalleader` before opening codediff. Popup: `<C-s>` (or `<CR>` in normal mode) submits, `<Esc>` or `q` cancels, `<C-p>`/`<C-n>` walk through your past comment texts and back to the draft. The popup previews the file above the input in its own syntax, scrolled to the commented rows and with them highlighted, so the code under the float stays readable. `<C-w>` moves focus into the preview to scroll the whole file; press it again to return to the input, and `<Esc>` or `q` still cancels the whole popup. `<C-f>` inserts a reference to another file: the default picker lists the repository's tracked and untracked files and inserts `@path` plus a trailing space at the cursor, highlighted with `RevueReference` (linked to `Identifier`). Set `reference = function(cb)` to use your own picker; call `cb("path")` or `cb(nil)`, or set `reference = false` to disable the action. The default `vim.ui.select` list is fine for a small repo; on a large one, point `reference` at your picker.
+`<localleader>` is resolved when keys are installed (codediff session open), so set `vim.g.maplocalleader` before opening codediff. Popup: `<C-s>` (or `<CR>` in normal mode) submits, `<Esc>` or `q` cancels, `<C-p>`/`<C-n>` walk through your past comment texts and back to the draft. The popup previews the file above the input in its own syntax, scrolled to the commented rows and with them highlighted, so the code under the float stays readable. `<C-w>` moves focus into the preview to scroll the whole file; press it again to return to the input, and `<Esc>` or `q` still cancels the whole popup. `<C-f>` inserts a reference to another file: the default picker lists the repository's tracked and untracked files and inserts `@path` plus a trailing space at the cursor, highlighted with `RevoirReference` (linked to `Identifier`). Set `reference = function(cb)` to use your own picker; call `cb("path")` or `cb(nil)`, or set `reference = false` to disable the action. The default `vim.ui.select` list is fine for a small repo; on a large one, point `reference` at your picker.
 
 Comment text is remembered per repository, newest first, so a previous comment can be reused in a later review or on another branch. By default the last 50 texts are kept for 30 days; `history.max_entries` and `history.ttl` change both limits. The history survives sending and closing a review.
 
 ## Storage
 
-One JSON store per repo and branch: `~/.local/share/nvim/revue/<hash>-<branch>.json`, where `<hash>` identifies the repository and `<branch>` is sanitized. Branches never share comments. A codediff and a fugitive review of the same branch share the file. Comment-text history lives beside it in `history-<hash>.json`, shared by every branch of the repo. On first load after upgrading from `reviewer.nvim`, the old `reviewer/` directory moves to `revue/`, so existing comments and history carry over.
+One JSON store per repo and branch: `~/.local/share/nvim/revoir/<hash>-<branch>.json`, where `<hash>` identifies the repository and `<branch>` is sanitized. Branches never share comments. A codediff and a fugitive review of the same branch share the file. Comment-text history lives beside it in `history-<hash>.json`, shared by every branch of the repo. On first load, a store from an earlier name — `revue/` or `reviewer/` — moves into `revoir/`, newest first, so existing comments and history carry over and a newer store is never overwritten by an older one.
 
-Identity is `file`, `line`, `side`, `scope`. `scope` names the slice: working tree (empty), `staged`, `unstaged`, `untracked` in fugitive; `staged`, `conflict:2`, `commit:abc1234`, `rev:abc1234..def5678` in codediff. Comments are isolated by content, not surface: a staged line commented in fugitive and the same index line in codediff are one comment; a working-tree and a commit comment on the same line are two. Notes from `:Revue note` are working-tree comments, so they share identity with a working-tree diff comment on the same line.
+Identity is `file`, `line`, `side`, `scope`. `scope` names the slice: working tree (empty), `staged`, `unstaged`, `untracked` in fugitive; `staged`, `conflict:2`, `commit:abc1234`, `rev:abc1234..def5678` in codediff. Comments are isolated by content, not surface: a staged line commented in fugitive and the same index line in codediff are one comment; a working-tree and a commit comment on the same line are two. Notes from `:Revoir note` are working-tree comments, so they share identity with a working-tree diff comment on the same line.
 
 A note in an ordinary file buffer is anchored to its line with an extmark. Its stored line number follows inserts and deletes above it and is written on `:write`, so the payload points at the line the note sits on rather than the line it was typed on.
 
-Each comment records its first line's text and the short HEAD at write time. Before sending, revue.nvim compares it against the same slice and prompts if the line changed. Old-side and revision comments carry no excerpt.
+Each comment records its first line's text and the short HEAD at write time. Before sending, revoir.nvim compares it against the same slice and prompts if the line changed. Old-side and revision comments carry no excerpt.
 
 ## Send format
 
@@ -160,7 +160,7 @@ The payload is sidekick text: new-side comments use the tool's file reference (`
 
 ## Health check
 
-Run `:checkhealth revue` after installing or upgrading. It reports the Neovim requirement (0.10+) and the git version, whether codediff.nvim and vim-fugitive are installed, and whether every function revue calls still exists in them. A codediff or fugitive release that renames an internal function is reported there by name, instead of failing later on `:CodeDiff`.
+Run `:checkhealth revoir` after installing or upgrading. It reports the Neovim requirement (0.10+) and the git version, whether codediff.nvim and vim-fugitive are installed, and whether every function revoir calls still exists in them. A codediff or fugitive release that renames an internal function is reported there by name, instead of failing later on `:CodeDiff`.
 
 ## Tests
 
@@ -170,7 +170,7 @@ make test-fugitive  # end-to-end against a real fugitive status buffer
 make test-codediff  # end-to-end against a real codediff session
 ```
 
-- `tests/test_revue.lua`: store CRUD, branch-scoped paths, scope isolation, fugitive position derivation, notes outside a diff and their write tracking, popup preview and its scrolling, markdown shape, stale-anchor check, clear-on-success / keep-on-failure.
+- `tests/test_revoir.lua`: store CRUD, branch-scoped paths, scope isolation, fugitive position derivation, notes outside a diff and their write tracking, popup preview and its scrolling, markdown shape, stale-anchor check, clear-on-success / keep-on-failure.
 - `tests/test_fugitive.lua`: real `:Git` buffer in a throwaway repo; hunk expand, cursor-to-line/side mapping, comment box follows the hunk through collapse, expand, rebuild. Skips without vim-fugitive.
 - `tests/test_codediff.lua`: real `:CodeDiff` session in a throwaway repo; checks the revision panes show (`staged`, no scope, `rev:`, `commit:`). Skips without codediff.nvim.
 

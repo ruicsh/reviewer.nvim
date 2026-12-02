@@ -1,9 +1,9 @@
 local M = { name = "codediff" }
 
-local hooks = require("revue.hooks")
-local marks = require("revue.marks")
+local hooks = require("revoir.hooks")
+local marks = require("revoir.marks")
 
-local notify = require("revue.notify").notify
+local notify = require("revoir.notify").notify
 
 ---codediff sessions are tab-scoped, and its lifecycle is the only place that
 ---knows which buffers the current tab shows.
@@ -41,7 +41,7 @@ function M.matches(bufnr)
 end
 
 ---@param _? number unused: the codediff lifecycle is window- and tab-based
----@return RevuePosition|nil
+---@return RevoirPosition|nil
 function M.position(_)
   local file, line, side = hooks.get_cursor_position()
   if not file or not line then
@@ -67,7 +67,7 @@ end
 
 ---Buffer row (1-based) of a comment in a pane. codediff buffers hold the file
 ---content, so a file line is a buffer row.
----@param comment RevueComment
+---@param comment RevoirComment
 ---@return number|nil
 function M.row(comment)
   return comment.line == 0 and 1 or comment.line
@@ -75,7 +75,7 @@ end
 
 ---First and last buffer rows of a comment. A pane holds the file content, so a
 ---file line is a buffer row and a range maps row for row.
----@param comment RevueComment
+---@param comment RevoirComment
 ---@return number|nil
 ---@return number|nil
 function M.rows(comment)
@@ -102,7 +102,7 @@ end
 ---A jump can select the file, but not change which revision the tabpage shows.
 ---Warn when the comment's slice is not the one on screen instead of moving the
 ---cursor to a line that holds no comment.
----@param comment RevueComment
+---@param comment RevoirComment
 ---@param has_explorer boolean
 local function warn_if_unshowable(comment, has_explorer)
   local shown = hooks.current_scope()
@@ -121,7 +121,7 @@ local function warn_if_unshowable(comment, has_explorer)
 end
 
 ---Jump to a comment: select its file in the explorer, then move to the line.
----@param comment RevueComment
+---@param comment RevoirComment
 ---@return boolean
 function M.jump(comment)
   local lc = lifecycle()

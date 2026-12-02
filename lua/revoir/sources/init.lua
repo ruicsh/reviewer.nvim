@@ -14,18 +14,18 @@ local M = {}
 ---plugins (octo, gitlab.nvim) own thread identity on the server, so routing
 ---them through this local store would desynchronize.
 ---
----@class RevueSource
+---@class RevoirSource
 ---@field name string
 ---@field matches fun(bufnr: number): boolean
----@field position fun(bufnr: number): RevuePosition|nil
+---@field position fun(bufnr: number): RevoirPosition|nil
 ---@field range? fun(start_row: number, end_row: number): { file: string, line: number, end_line: number|nil, side: "old"|"new", scope: string|nil }|nil
 ---@field refresh fun(bufnr: number)
----@field row? fun(comment: RevueComment): number|nil buffer row showing a comment
----@field rows? fun(comment: RevueComment): number|nil, number|nil first and last
+---@field row? fun(comment: RevoirComment): number|nil buffer row showing a comment
+---@field rows? fun(comment: RevoirComment): number|nil, number|nil first and last
 ---  buffer rows of a comment whose buffer holds the file content
----@field jump fun(comment: RevueComment): boolean returns true when handled
+---@field jump fun(comment: RevoirComment): boolean returns true when handled
 ---@field repo_root? fun(bufnr?: number): string|nil
----@field note_surface? boolean the buffer is an ordinary file, so `:Revue note`
+---@field note_surface? boolean the buffer is an ordinary file, so `:Revoir note`
 ---  adds or edits a line note instead of the diff add key
 
 ---Order matters only when two sources could claim the same buffer. `codediff`
@@ -33,15 +33,15 @@ local M = {}
 ---`buffer` is last: any normal file in the repository is a note surface, but a
 ---diff pane or a status buffer must resolve to its own source first.
 local modules = {
-  "revue.sources.fugitive",
-  "revue.sources.codediff",
-  "revue.sources.buffer",
+  "revoir.sources.fugitive",
+  "revoir.sources.codediff",
+  "revoir.sources.buffer",
 }
 
----@type RevueSource[]|nil
+---@type RevoirSource[]|nil
 local sources = nil
 
----@return RevueSource[]
+---@return RevoirSource[]
 local function all()
   if not sources then
     sources = {}
@@ -57,7 +57,7 @@ end
 
 ---Source that owns `bufnr`, or nil when the buffer is not a review surface.
 ---@param bufnr? number defaults to the current buffer
----@return RevueSource|nil
+---@return RevoirSource|nil
 function M.resolve(bufnr)
   bufnr = bufnr or 0
   if bufnr == 0 then
@@ -74,7 +74,7 @@ end
 
 ---Jump to a comment. The current source gets the first chance, since a comment
 ---list opened from one review surface usually targets that surface.
----@param comment RevueComment
+---@param comment RevoirComment
 ---@return boolean handled
 function M.jump(comment)
   local current = M.resolve()

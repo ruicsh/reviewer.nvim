@@ -1,12 +1,12 @@
 local M = {}
 
-local store = require("revue.store")
-local position = require("revue.position")
-local sources = require("revue.sources")
-local popup = require("revue.popup")
-local location = require("revue.location")
+local store = require("revoir.store")
+local position = require("revoir.position")
+local sources = require("revoir.sources")
+local popup = require("revoir.popup")
+local location = require("revoir.location")
 
-local notify = require("revue.notify").notify
+local notify = require("revoir.notify").notify
 
 ---The code preview shown above the popup: the commented buffer rows with their
 ---location as the title, so the code stays readable while the popup covers it.
@@ -21,8 +21,8 @@ end
 
 ---Buffer rows of a comment, for the preview. A source that holds the file
 ---content maps a range row for row; the others only know the start row.
----@param source RevueSource|nil
----@param comment RevueComment
+---@param source RevoirSource|nil
+---@param comment RevoirComment
 ---@return number first
 ---@return number last
 local function comment_rows(source, comment)
@@ -38,7 +38,7 @@ local function comment_rows(source, comment)
 end
 
 ---The location of a not-yet-stored comment at `pos`.
----@param pos RevuePosition
+---@param pos RevoirPosition
 ---@param line? number
 ---@param last? number
 ---@return string
@@ -54,7 +54,7 @@ end
 
 ---Refresh the marks of the source the comment was created in. The popup closes
 ---before the callback runs, so resolve the source and its buffer up front.
----@param source RevueSource|nil
+---@param source RevoirSource|nil
 ---@param bufnr number
 local function refresh_marks(source, bufnr)
   vim.schedule(function()
@@ -85,7 +85,7 @@ end
 ---@param action string config field
 ---@return string
 local function edit_hint(action)
-  local lhs = require("revue.keymaps").get(action)
+  local lhs = require("revoir.keymaps").get(action)
   return lhs and ("; edit it with " .. lhs) or ""
 end
 
@@ -118,7 +118,7 @@ end
 
 ---Add a note on the cursor line, or edit the note already there. The command
 ---entry point for files outside a diff: a normal buffer has no review keys, so
----`:Revue note` is how a helper elsewhere gets a comment. In a diff or a
+---`:Revoir note` is how a helper elsewhere gets a comment. In a diff or a
 ---status buffer it is the same action as the add key.
 function M.note()
   local source = sources.resolve()
@@ -352,7 +352,7 @@ function M.goto_prev()
   notify("No previous comment in this file", vim.log.levels.INFO)
 end
 
----@param comment RevueComment
+---@param comment RevoirComment
 function M.jump_to(comment)
   if not sources.jump(comment) then
     notify("Could not find a review buffer for " .. comment.file, vim.log.levels.WARN)
