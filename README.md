@@ -1,4 +1,4 @@
-# reviewer.nvim
+# revue.nvim
 
 Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/codediff.nvim) and [fugitive](https://github.com/tpope/vim-fugitive). Comment inline on a diff, then send all comments to [sidekick.nvim](https://github.com/folke/sidekick.nvim) with one key.
 
@@ -14,7 +14,7 @@ Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/cod
 
 ```lua
 {
-  "ruicsh/reviewer.nvim",
+  "ruicsh/revue.nvim",
   dependencies = {
     { "esmuellert/codediff.nvim", optional = true },
     { "tpope/vim-fugitive", optional = true },
@@ -25,7 +25,7 @@ Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/cod
 }
 ```
 
-Load the plugin before opening a review surface (`VeryLazy` or `lazy = false`); keys are buffer-local. reviewer.nvim follows the current codediff tab. sidekick.nvim loads on demand and is only needed to send.
+Load the plugin before opening a review surface (`VeryLazy` or `lazy = false`); keys are buffer-local. revue.nvim follows the current codediff tab. sidekick.nvim loads on demand and is only needed to send.
 
 ## Review surfaces
 
@@ -104,19 +104,19 @@ opts = {
 
 Diff buffers stay editable: no plugin key shadows a normal Vim editing key. In a fugitive status buffer `close_review` clears comments and detaches keys without closing the tab.
 
-`add_comment` works in visual mode: select lines, press `<localleader>a`. Ranges are line-based; a character-wise selection comments every line it touches. In a fugitive hunk the selection maps to file lines; a selection spanning both sides is refused, not guessed. The box sits under the last selected line; the range is highlighted with `ReviewerRange` (linked to `Visual`). Edit and delete find a range comment from any line it covers.
+`add_comment` works in visual mode: select lines, press `<localleader>a`. Ranges are line-based; a character-wise selection comments every line it touches. In a fugitive hunk the selection maps to file lines; a selection spanning both sides is refused, not guessed. The box sits under the last selected line; the range is highlighted with `RevueRange` (linked to `Visual`). Edit and delete find a range comment from any line it covers.
 
-`<localleader>` is resolved when keys are installed (codediff session open), so set `vim.g.maplocalleader` before opening codediff. Popup: `<C-s>` submits, `<Esc>` or `q` cancels, `<C-p>`/`<C-n>` walk through your past comment texts and back to the draft. `<C-f>` inserts a reference to another file: the default picker lists the repository's tracked and untracked files and inserts `@path` plus a trailing space at the cursor, highlighted with `ReviewerReference` (linked to `Identifier`). Set `reference = function(cb)` to use your own picker; call `cb("path")` or `cb(nil)`, or set `reference = false` to disable the action. The default `vim.ui.select` list is fine for a small repo; on a large one, point `reference` at your picker.
+`<localleader>` is resolved when keys are installed (codediff session open), so set `vim.g.maplocalleader` before opening codediff. Popup: `<C-s>` submits, `<Esc>` or `q` cancels, `<C-p>`/`<C-n>` walk through your past comment texts and back to the draft. `<C-f>` inserts a reference to another file: the default picker lists the repository's tracked and untracked files and inserts `@path` plus a trailing space at the cursor, highlighted with `RevueReference` (linked to `Identifier`). Set `reference = function(cb)` to use your own picker; call `cb("path")` or `cb(nil)`, or set `reference = false` to disable the action. The default `vim.ui.select` list is fine for a small repo; on a large one, point `reference` at your picker.
 
 Comment text is remembered per repository, newest first, so a previous comment can be reused in a later review or on another branch. By default the last 50 texts are kept for 30 days; `history.max_entries` and `history.ttl` change both limits. The history survives sending and closing a review.
 
 ## Storage
 
-One JSON store per repo and branch: `~/.local/share/nvim/reviewer/<repo>-<branch>.json`. Branches never share comments. A codediff and a fugitive review of the same branch share the file.
+One JSON store per repo and branch: `~/.local/share/nvim/revue/<repo>-<branch>.json`. Branches never share comments. A codediff and a fugitive review of the same branch share the file. On first load after upgrading from `reviewer.nvim`, the old `reviewer/` directory moves to `revue/`, so existing comments and history carry over.
 
 Identity is `file`, `line`, `side`, `scope`. `scope` names the slice: working tree (empty), `staged`, `unstaged`, `untracked` in fugitive; `staged`, `conflict:2`, `commit:abc1234`, `rev:abc1234..def5678` in codediff. Comments are isolated by content, not surface: a staged line commented in fugitive and the same index line in codediff are one comment; a working-tree and a commit comment on the same line are two.
 
-Each comment records its first line's text and the short HEAD at write time. Before sending, reviewer.nvim compares it against the same slice and prompts if the line changed. Old-side and revision comments carry no excerpt.
+Each comment records its first line's text and the short HEAD at write time. Before sending, revue.nvim compares it against the same slice and prompts if the line changed. Old-side and revision comments carry no excerpt.
 
 ## Send format
 
@@ -154,7 +154,7 @@ make test-fugitive  # end-to-end against a real fugitive status buffer
 make test-codediff  # end-to-end against a real codediff session
 ```
 
-- `tests/test_reviewer.lua`: store CRUD, branch-scoped paths, scope isolation, fugitive position derivation, markdown shape, stale-anchor check, clear-on-success / keep-on-failure.
+- `tests/test_revue.lua`: store CRUD, branch-scoped paths, scope isolation, fugitive position derivation, markdown shape, stale-anchor check, clear-on-success / keep-on-failure.
 - `tests/test_fugitive.lua`: real `:Git` buffer in a throwaway repo; hunk expand, cursor-to-line/side mapping, comment box follows the hunk through collapse, expand, rebuild. Skips without vim-fugitive.
 - `tests/test_codediff.lua`: real `:CodeDiff` session in a throwaway repo; checks the revision panes show (`staged`, no scope, `rev:`, `commit:`). Skips without codediff.nvim.
 

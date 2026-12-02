@@ -1,7 +1,7 @@
 local M = {}
 
-local notify = require("reviewer.notify").notify
-local store = require("reviewer.store")
+local notify = require("revue.notify").notify
+local store = require("revue.store")
 
 ---User-supplied picker. It owns the UI and calls `cb` with a repository-relative
 ---file path, or with nil when cancelled. `false` disables the action.

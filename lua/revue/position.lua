@@ -4,9 +4,9 @@ local M = {}
 ---buffer. Kept separate from `sources` so callers do not need to know that a
 ---buffer might not be a review surface at all.
 ---@param bufnr? number defaults to the current buffer
----@return ReviewerPosition|nil
+---@return RevuePosition|nil
 function M.get(bufnr)
-  local source = require("reviewer.sources").resolve(bufnr)
+  local source = require("revue.sources").resolve(bufnr)
   if not source then
     return nil
   end
@@ -21,7 +21,7 @@ end
 ---@param end_row number
 ---@return { file: string, line: number, end_line: number|nil, side: "old"|"new", scope: string|nil }|nil
 function M.range(start_row, end_row)
-  local source = require("reviewer.sources").resolve()
+  local source = require("revue.sources").resolve()
   if not source or not source.range then
     return nil
   end

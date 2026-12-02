@@ -2,7 +2,7 @@
 #
 # This records the real thing in the author's Neovim config: their theme, their
 # keymaps (`<localleader>` is `,`), their sidekick pane, and opencode as the
-# agent. It needs that config with reviewer, codediff, sidekick and opencode
+# agent. It needs that config with revue, codediff, sidekick and opencode
 # installed; it is not a portable sandbox. `demo/run.sh` puts this working tree
 # first on the runtimepath, so the recording shows the local code.
 Output assets/demo.gif

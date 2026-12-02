@@ -1,16 +1,16 @@
 local M = {}
 
-local store = require("reviewer.store")
-local position = require("reviewer.position")
-local sources = require("reviewer.sources")
-local popup = require("reviewer.popup")
-local location = require("reviewer.location")
+local store = require("revue.store")
+local position = require("revue.position")
+local sources = require("revue.sources")
+local popup = require("revue.popup")
+local location = require("revue.location")
 
-local notify = require("reviewer.notify").notify
+local notify = require("revue.notify").notify
 
 ---Refresh the marks of the source the comment was created in. The popup closes
 ---before the callback runs, so resolve the source and its buffer up front.
----@param source ReviewerSource|nil
+---@param source RevueSource|nil
 ---@param bufnr number
 local function refresh_marks(source, bufnr)
   vim.schedule(function()
@@ -41,7 +41,7 @@ end
 ---@param action string config field
 ---@return string
 local function edit_hint(action)
-  local lhs = require("reviewer.keymaps").get(action)
+  local lhs = require("revue.keymaps").get(action)
   return lhs and ("; edit it with " .. lhs) or ""
 end
 
@@ -253,7 +253,7 @@ function M.goto_prev()
   notify("No previous comment in this file", vim.log.levels.INFO)
 end
 
----@param comment ReviewerComment
+---@param comment RevueComment
 function M.jump_to(comment)
   if not sources.jump(comment) then
     notify("Could not find a review buffer for " .. comment.file, vim.log.levels.WARN)

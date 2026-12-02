@@ -1,20 +1,20 @@
-*reviewer.txt*  Branch-scoped review comments for diffs and git status
+*revue.txt*  Branch-scoped review comments for diffs and git status
 
 ================================================================================
-CONTENTS                                                  *reviewer-contents*
+CONTENTS                                                  *revue-contents*
 
-1. Introduction .................... |reviewer-introduction|
-2. Requirements .................... |reviewer-requirements|
-3. Installation .................... |reviewer-installation|
-4. Review surfaces ................. |reviewer-surfaces|
-5. Keymaps ......................... |reviewer-keymaps|
-6. Storage ......................... |reviewer-storage|
-7. Sending to sidekick ............. |reviewer-send|
+1. Introduction .................... |revue-introduction|
+2. Requirements .................... |revue-requirements|
+3. Installation .................... |revue-installation|
+4. Review surfaces ................. |revue-surfaces|
+5. Keymaps ......................... |revue-keymaps|
+6. Storage ......................... |revue-storage|
+7. Sending to sidekick ............. |revue-send|
 
 ================================================================================
-1. INTRODUCTION                                      *reviewer-introduction*
+1. INTRODUCTION                                      *revue-introduction*
 
-reviewer.nvim is a stripped-down, branch-scoped review layer for
+revue.nvim is a stripped-down, branch-scoped review layer for
 codediff.nvim and vim-fugitive. Leave inline comments on a diff, then send
 them all to sidekick.nvim in one keystroke.
 
@@ -28,7 +28,7 @@ Features:
 - Send every comment to sidekick.nvim as markdown, then clear them
 
 ================================================================================
-2. REQUIREMENTS                                      *reviewer-requirements*
+2. REQUIREMENTS                                      *revue-requirements*
 
 - Neovim >= 0.10
 - codediff.nvim and/or vim-fugitive
@@ -37,11 +37,11 @@ Features:
 No other UI dependency: the comment popup is a plain floating window.
 
 ================================================================================
-3. INSTALLATION                                    *reviewer-installation*
+3. INSTALLATION                                    *revue-installation*
 
 With lazy.nvim: >lua
   {
-    "you/reviewer.nvim",
+    "you/revue.nvim",
     dependencies = {
       { "esmuellert/codediff.nvim", optional = true },
       { "tpope/vim-fugitive", optional = true },
@@ -52,7 +52,7 @@ With lazy.nvim: >lua
   }
 <
 Load the plugin before you open a review surface (VeryLazy or lazy = false).
-The keys are buffer-local to the review buffers. reviewer.nvim follows the
+The keys are buffer-local to the review buffers. revue.nvim follows the
 current codediff tab: keys, marks, and comments apply to the active tab's
 session.
 
@@ -101,7 +101,7 @@ Options: >lua
 <
 
 ================================================================================
-4. REVIEW SURFACES                                      *reviewer-surfaces*
+4. REVIEW SURFACES                                      *revue-surfaces*
 
 Two surfaces are supported, through a source per surface:
 
@@ -135,7 +135,7 @@ the popup, the marks, and the send payload are shared. Forge review plugins
 identity on the server, so a local per-branch store would desynchronize.
 
 ================================================================================
-5. KEYMAPS                                              *reviewer-keymaps*
+5. KEYMAPS                                              *revue-keymaps*
 
 In a codediff diff or a fugitive status buffer: >text
   <localleader>a   Add a comment at the cursor or range        key: add_comment
@@ -165,7 +165,7 @@ comment on the whole range. Ranges are line-based, so a character-wise
 selection comments every line it touches. In a fugitive hunk the selection is
 mapped to file lines, and a selection spanning both sides of the diff is
 refused rather than guessed. The comment box sits under the last selected line
-and the range is highlighted with the `ReviewerRange` highlight group (linked
+and the range is highlighted with the `RevueRange` highlight group (linked
 to `Visual` by default). Edit and delete find a range comment from any line it
 covers.
 
@@ -180,7 +180,7 @@ recent comment can be reused without retyping it. Both keys come from
 
 |<C-f>| inserts a reference to another file at the cursor: the default picker
 lists the repository's tracked and untracked files and inserts `@path` plus a
-trailing space, with the path highlighted by `ReviewerReference` (linked to
+trailing space, with the path highlighted by `RevueReference` (linked to
 `Identifier`). Set `keys.reference` to `false` to disable the key, `reference`
 to `false` to turn the action off, or `reference` to `function(cb)` to use your
 own picker: call `cb("path")`, or `cb(nil)` when cancelled. The reference is
@@ -189,17 +189,19 @@ the agent as written.
 
 Comment text is kept in a repository-wide history, newest first, and is not
 keyed by branch. By default the last 50 texts are kept for 30 days; see
-`history` in |reviewer-installation| for `max_entries` and `ttl`. The history
+`history` in |revue-installation| for `max_entries` and `ttl`. The history
 outlives sending or closing a review, so feedback written earlier can be reused
 in a later review.
 
 ================================================================================
-6. STORAGE                                              *reviewer-storage*
+6. STORAGE                                              *revue-storage*
 
 One JSON store per repository and branch, in
-`~/.local/share/nvim/reviewer/<repo>-<branch>.json`. Comments on one branch
+`~/.local/share/nvim/revue/<repo>-<branch>.json`. Comments on one branch
 never show on another. A codediff review and a fugitive status review of the
-same branch share the store file.
+same branch share the store file. On first load after upgrading from
+reviewer.nvim, the old `reviewer` directory moves to `revue`, so existing
+comments and history carry over.
 
 A comment's identity is `file`, `line`, `side`, and `scope`. `scope` names the
 slice of the repository the comment is about: the working tree (empty),
@@ -211,13 +213,13 @@ codediff are one comment, while a working-tree comment and a commit comment on
 the same file line are two.
 
 Each comment also records the text of its first line and the short HEAD it was
-written at. Before sending, reviewer.nvim compares that text with the same
+written at. Before sending, revue.nvim compares that text with the same
 slice; if the line changed, it names the affected comment and asks whether to
 send anyway. Old-side and revision comments carry no excerpt, because their
 content has no file to read back at that path.
 
 ================================================================================
-7. SENDING TO SIDEKICK                                    *reviewer-send*
+7. SENDING TO SIDEKICK                                    *revue-send*
 
 |<localleader>s| sends a markdown list. The header says what to do with the
 comments and names the state the line numbers refer to. Each comment is a

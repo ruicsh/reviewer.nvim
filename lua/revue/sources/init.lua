@@ -14,27 +14,27 @@ local M = {}
 ---plugins (octo, gitlab.nvim) own thread identity on the server, so routing
 ---them through this local store would desynchronize.
 ---
----@class ReviewerSource
+---@class RevueSource
 ---@field name string
 ---@field matches fun(bufnr: number): boolean
----@field position fun(bufnr: number): ReviewerPosition|nil
+---@field position fun(bufnr: number): RevuePosition|nil
 ---@field range? fun(start_row: number, end_row: number): { file: string, line: number, end_line: number|nil, side: "old"|"new", scope: string|nil }|nil
 ---@field refresh fun(bufnr: number)
----@field row? fun(comment: ReviewerComment): number|nil buffer row showing a comment
----@field jump fun(comment: ReviewerComment): boolean returns true when handled
+---@field row? fun(comment: RevueComment): number|nil buffer row showing a comment
+---@field jump fun(comment: RevueComment): boolean returns true when handled
 ---@field repo_root? fun(): string|nil
 
 ---Order matters only when two sources could claim the same buffer. `codediff`
 ---is tab-scoped and `fugitive` is filetype-scoped, so they cannot overlap.
 local modules = {
-  "reviewer.sources.fugitive",
-  "reviewer.sources.codediff",
+  "revue.sources.fugitive",
+  "revue.sources.codediff",
 }
 
----@type ReviewerSource[]|nil
+---@type RevueSource[]|nil
 local sources = nil
 
----@return ReviewerSource[]
+---@return RevueSource[]
 local function all()
   if not sources then
     sources = {}
@@ -50,7 +50,7 @@ end
 
 ---Source that owns `bufnr`, or nil when the buffer is not a review surface.
 ---@param bufnr? number defaults to the current buffer
----@return ReviewerSource|nil
+---@return RevueSource|nil
 function M.resolve(bufnr)
   bufnr = bufnr or 0
   if bufnr == 0 then
@@ -67,7 +67,7 @@ end
 
 ---Jump to a comment. The current source gets the first chance, since a comment
 ---list opened from one review surface usually targets that surface.
----@param comment ReviewerComment
+---@param comment RevueComment
 ---@return boolean handled
 function M.jump(comment)
   local current = M.resolve()

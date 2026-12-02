@@ -1,9 +1,9 @@
-local reference = require("reviewer.reference")
+local reference = require("revue.reference")
 
 local M = {}
 
----Extmarks that keep the `ReviewerReference` highlight on inserted references.
-local reference_ns = vim.api.nvim_create_namespace("reviewer.reference")
+---Extmarks that keep the `RevueReference` highlight on inserted references.
+local reference_ns = vim.api.nvim_create_namespace("revue.reference")
 
 local defaults = {
   prev_history = "<C-p>",
@@ -114,7 +114,7 @@ function M.open(initial_text, callback, history)
     vim.api.nvim_buf_set_lines(buf, row - 1, row, false, { line:sub(1, col) .. text .. line:sub(col + 1) })
     vim.api.nvim_buf_set_extmark(buf, reference_ns, row - 1, col, {
       end_col = col + (hl_len or #text),
-      hl_group = "ReviewerReference",
+      hl_group = "RevueReference",
     })
     resume_insert({ row, col + #text })
   end

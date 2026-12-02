@@ -1,6 +1,30 @@
 local M = {}
 
-local data_dir = vim.fn.stdpath("data") .. "/reviewer"
+local data_dir = vim.fn.stdpath("data") .. "/revue"
+local legacy_data_dir = vim.fn.stdpath("data") .. "/reviewer"
+
+---Move comments and history written before the rename from the `reviewer`
+---directory into `revue`. Files already in the new directory win, so running
+---twice is harmless and a merge never overwrites newer data.
+local function migrate_legacy_store()
+  if vim.fn.isdirectory(legacy_data_dir) == 0 then
+    return
+  end
+  if vim.fn.isdirectory(data_dir) == 0 then
+    pcall(vim.uv.fs_rename, legacy_data_dir, data_dir)
+    if vim.fn.isdirectory(data_dir) == 1 then
+      return
+    end
+  end
+  vim.fn.mkdir(data_dir, "p")
+  for _, src in ipairs(vim.fn.glob(legacy_data_dir .. "/*", false, true)) do
+    local dst = data_dir .. "/" .. vim.fn.fnamemodify(src, ":t")
+    if vim.fn.filereadable(dst) == 0 then
+      pcall(vim.uv.fs_rename, src, dst)
+    end
+  end
+  pcall(vim.fn.delete, legacy_data_dir, "d")
+end
 
 local duration_units = { s = 1, m = 60, h = 3600, d = 86400, w = 604800 }
 
@@ -34,12 +58,13 @@ local history_config = vim.deepcopy(history_defaults)
 
 ---@param opts? { max_entries?: number|false, ttl?: number|false|string }
 function M.setup(opts)
+  migrate_legacy_store()
   history_config = vim.tbl_extend("force", vim.deepcopy(history_defaults), opts or {})
   local ttl = history_config.ttl
   -- A typo'd ttl falls back to keeping entries forever, so say so rather than
   -- let the value fail silently.
   if ttl ~= false and ttl ~= nil and type(ttl) ~= "number" and duration(ttl) == nil then
-    require("reviewer.notify").notify(
+    require("revue.notify").notify(
       string.format(
         'history.ttl %q is not a duration (use "30d", "12h", or seconds); keeping entries forever',
         tostring(ttl)
@@ -49,7 +74,7 @@ function M.setup(opts)
   end
 end
 
----@class ReviewerComment
+---@class RevueComment
 ---@field id string
 ---@field file string repository-relative path
 ---@field line number start line; 0 for a file-level comment
@@ -65,7 +90,7 @@ end
 ---  that moved, so the agent never applies a comment to different code.
 ---@field head? string short HEAD the comment was written against
 
----@type table<string, ReviewerComment[]>
+---@type table<string, RevueComment[]>
 M.comments = {}
 
 local id_counter = 0
@@ -418,7 +443,7 @@ end
 ---@param side? "old"|"new"
 ---@param end_line? number last line of a multi-line comment; nil for a single line
 ---@param scope? string source-defined slice the comment belongs to
----@return ReviewerComment
+---@return RevueComment
 function M.add(file, line, text, side, end_line, scope)
   M.comments[file] = M.comments[file] or {}
   id_counter = id_counter + 1
@@ -447,7 +472,7 @@ end
 ---@param file string
 ---@param side? "old"|"new"
 ---@param scope? string source-defined slice; nil matches only unscoped comments
----@return ReviewerComment[]
+---@return RevueComment[]
 function M.get_for_file(file, side, scope)
   side = side or "new"
   local out = {}
@@ -461,7 +486,7 @@ end
 
 ---@param file string
 ---@param scope? string source-defined slice; nil matches only unscoped comments
----@return ReviewerComment|nil
+---@return RevueComment|nil
 function M.get_file_comment(file, scope)
   for _, comment in ipairs(M.comments[file] or {}) do
     if comment.line == 0 and comment.scope == scope then
@@ -478,7 +503,7 @@ end
 ---@param line number
 ---@param side? "old"|"new"
 ---@param scope? string source-defined slice; nil matches only unscoped comments
----@return ReviewerComment|nil
+---@return RevueComment|nil
 function M.get_at_line(file, line, side, scope)
   for _, comment in ipairs(M.comments[file] or {}) do
     if
@@ -528,7 +553,7 @@ function M.delete(id)
   return false
 end
 
----@return ReviewerComment[]
+---@return RevueComment[]
 function M.get_all()
   local all = {}
   for _, list in pairs(M.comments) do

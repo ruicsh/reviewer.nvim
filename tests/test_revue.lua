@@ -1,17 +1,30 @@
--- Run with `make test` (nvim --headless -l tests/test_reviewer.lua).
+-- Run with `make test` (nvim --headless -l tests/test_revue.lua).
 vim.opt.rtp:append(vim.fn.getcwd())
 
-local store = require("reviewer.store")
-local send = require("reviewer.send")
-local location = require("reviewer.location")
-local fugitive = require("reviewer.sources.fugitive")
-local hooks = require("reviewer.hooks")
+local store = require("revue.store")
+local send = require("revue.send")
+local location = require("revue.location")
+local fugitive = require("revue.sources.fugitive")
+local hooks = require("revue.hooks")
 
 local function eq(actual, expected, msg)
   assert(actual == expected, string.format("%s: expected %s, got %s", msg, tostring(expected), tostring(actual)))
 end
 
 local function main()
+  -- A store written under the old plugin name moves into the new directory,
+  -- and the old copy goes away, so comments survive the rename.
+  local legacy = vim.fn.stdpath("data") .. "/reviewer"
+  local current = vim.fn.stdpath("data") .. "/revue"
+  vim.fn.mkdir(legacy, "p")
+  local legacy_file = legacy .. "/hash-main.json"
+  local handle = assert(io.open(legacy_file, "w"))
+  handle:write("{}")
+  handle:close()
+  store.setup({})
+  eq(vim.fn.filereadable(current .. "/hash-main.json"), 1, "store migration moves old files")
+  eq(vim.fn.filereadable(legacy_file), 0, "store migration removes the old copy")
+
   -- Fugitive status buffer: cursor line -> real file line, side, and scope.
   -- Expanded hunks are the real unified diff, so the `@@` header and the
   -- sigils are enough to derive a position.
@@ -81,8 +94,8 @@ local function main()
 
   -- codediff's first buffer row is both file line 1 and the file-comment anchor,
   -- so only there does `a` consult the file comment.
-  local codediff_source = require("reviewer.sources.codediff")
-  local hook_mod = require("reviewer.hooks")
+  local codediff_source = require("revue.sources.codediff")
+  local hook_mod = require("revue.hooks")
   local orig_get_cursor = hook_mod.get_cursor_position
   hook_mod.get_cursor_position = function()
     return "src/a.lua", 1, "new"
@@ -152,7 +165,7 @@ local function main()
   store.delete(duplicate.id)
 
   -- Retention is configurable: an age window and a count cap.
-  local history_file = vim.fn.glob(vim.fn.stdpath("data") .. "/reviewer/history-*.json", false, true)[1]
+  local history_file = vim.fn.glob(vim.fn.stdpath("data") .. "/revue/history-*.json", false, true)[1]
   assert(history_file, "history file exists")
   vim.fn.writefile({
     vim.fn.json_encode({
@@ -198,7 +211,7 @@ local function main()
   store.setup({})
 
   -- Range marks: sign on the first line, box under the last, highlight between.
-  local marks = require("reviewer.marks")
+  local marks = require("revue.marks")
   local marks_buf = vim.api.nvim_create_buf(false, true)
   local marks_lines = {}
   for i = 1, 25 do
@@ -206,7 +219,7 @@ local function main()
   end
   vim.api.nvim_buf_set_lines(marks_buf, 0, -1, false, marks_lines)
   marks.render_for_buffer(marks_buf, "new", "src/a.lua")
-  local ns = vim.api.nvim_create_namespace("reviewer")
+  local ns = vim.api.nvim_create_namespace("revue")
   local sign_found, box_found, highlight_found = false, false, false
   for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(marks_buf, ns, 0, -1, { details = true })) do
     local row, details = mark[2], mark[4]
@@ -216,7 +229,7 @@ local function main()
     if row == 13 and details.virt_lines then
       box_found = true
     end
-    if row == 9 and details.end_row == 14 and details.hl_group == "ReviewerRange" then
+    if row == 9 and details.end_row == 14 and details.hl_group == "RevueRange" then
       highlight_found = true
     end
   end
@@ -439,9 +452,9 @@ local function main()
   -- real file line with a scope.
   vim.api.nvim_set_current_buf(fug_buf)
   vim.api.nvim_win_set_cursor(0, { 7, 0 })
-  local resolved = require("reviewer.sources").resolve()
+  local resolved = require("revue.sources").resolve()
   eq(resolved and resolved.name, "fugitive", "status buffer resolves to the fugitive source")
-  local fug_pos = require("reviewer.position").get()
+  local fug_pos = require("revue.position").get()
   eq(fug_pos.file, "src/a.lua", "file derived from the status buffer")
   eq(fug_pos.line, 11, "file line derived from the status buffer")
   eq(fug_pos.side, "new", "side derived from the sigil")
@@ -450,7 +463,7 @@ local function main()
   vim.api.nvim_set_current_buf(prev_buf)
   vim.api.nvim_buf_delete(fug_buf, { force = true })
 
-  local files = vim.fn.glob(vim.fn.stdpath("data") .. "/reviewer/*feature-x.json", false, true)
+  local files = vim.fn.glob(vim.fn.stdpath("data") .. "/revue/*feature-x.json", false, true)
   eq(#files, 1, "one branch-scoped store file")
 
   -- Successful send clears the store and the file. The payload is sidekick text
@@ -484,7 +497,7 @@ local function main()
   assert(sent:find("`src/a.lua:10-14`", 1, true), "range location in the payload")
   eq(sent_opts.name, "copilot", "configured tool is passed to sidekick")
   eq(store.count(), 0, "send clears comments")
-  eq(#vim.fn.glob(vim.fn.stdpath("data") .. "/reviewer/*feature-x.json", false, true), 0, "send removes store file")
+  eq(#vim.fn.glob(vim.fn.stdpath("data") .. "/revue/*feature-x.json", false, true), 0, "send removes store file")
   assert(#store.history() > 0, "sending a review keeps the comment history for reuse")
 
   -- A comment records the code at its line and the HEAD it was written at, so a
@@ -630,7 +643,7 @@ local function main()
   eq(sent_opts.name, nil, "no tool option leaves the name to sidekick")
 
   -- The public option lives under `sidekick.tool`.
-  require("reviewer").setup({ sidekick = { tool = "claude" } })
+  require("revue").setup({ sidekick = { tool = "claude" } })
   store.add("src/a.lua", 1, "nested option")
   send.to_sidekick()
   eq(sent_opts.name, "claude", "setup forwards sidekick.tool")
@@ -638,7 +651,7 @@ local function main()
   -- Keymap options override defaults, keep unset defaults, and `false`
   -- disables an action. Stub the codediff lifecycle the keymapper reads, as an
   -- inline-layout session: only the modified buffer exists.
-  local keymaps = require("reviewer.keymaps")
+  local keymaps = require("revue.keymaps")
   local km_buf = vim.api.nvim_create_buf(false, true)
   package.preload["codediff.ui.lifecycle"] = function()
     return {
@@ -705,11 +718,11 @@ local function main()
   package.preload["codediff.ui.lifecycle"] = nil
 
   -- Visual range is normalized whichever way the selection was made.
-  local comments = require("reviewer.comments")
+  local comments = require("revue.comments")
 
   -- The "already exists" warnings name the configured edit key, and stay quiet
   -- about it when the user disabled that key: never advertise a dead binding.
-  local position = require("reviewer.position")
+  local position = require("revue.position")
   local orig_position_get = position.get
   local existing = store.add("hint.lua", 4, "keep")
   position.get = function()
@@ -868,7 +881,7 @@ local function main()
   end
 
   -- Visual-mode add stores the selection as a range through the popup.
-  local popup = require("reviewer.popup")
+  local popup = require("revue.popup")
   local popup_open = popup.open
   popup.open = function(_, callback)
     callback("range note")
@@ -980,7 +993,7 @@ local function main()
   -- keep the store keyed to the real test repo.
   local lifecycle_mock = package.loaded["codediff.ui.lifecycle"]
   package.loaded["codediff.ui.lifecycle"] = nil
-  local reference = require("reviewer.reference")
+  local reference = require("revue.reference")
 
   reference.setup(function(cb)
     cb("src/x.lua")
@@ -1004,7 +1017,7 @@ local function main()
   -- reference and not as ordinary text.
   local highlighted
   for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(ref_buf, -1, 0, -1, { details = true })) do
-    if mark[4].hl_group == "ReviewerReference" then
+    if mark[4].hl_group == "RevueReference" then
       highlighted = mark
     end
   end
@@ -1029,7 +1042,7 @@ local function main()
     "a non-path reference is not inserted"
   )
   for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(bad_buf, -1, 0, -1, { details = true })) do
-    assert(mark[4].hl_group ~= "ReviewerReference", "a rejected reference is not highlighted")
+    assert(mark[4].hl_group ~= "RevueReference", "a rejected reference is not highlighted")
   end
   popup_keys("<Esc>")
 
@@ -1059,7 +1072,7 @@ local function main()
 
   -- Silence info and warning messages; errors still show so a failed send is
   -- never invisible.
-  local reporter = require("reviewer.notify")
+  local reporter = require("revue.notify")
   local seen = {}
   local prev_notify = vim.notify
   vim.notify = function(msg, level)
@@ -1092,7 +1105,7 @@ local function main()
   store.load()
   eq(store.count(), 0, "no leak into another branch")
   store.add("src/a.lua", 1, "branch y note")
-  local y_files = vim.fn.glob(vim.fn.stdpath("data") .. "/reviewer/*feature-y.json", false, true)
+  local y_files = vim.fn.glob(vim.fn.stdpath("data") .. "/revue/*feature-y.json", false, true)
   eq(#y_files, 1, "branch-scoped store file for second branch")
 
   git("checkout", "-q", "feature-x")
@@ -1155,7 +1168,7 @@ local function main()
   assert(payload:find("commit file note", 1, true), "scoped file comment text is sent")
   eq(store.count(), 0, "a successful send clears the comments")
 
-  -- Opening an explorer session leaves the cursor in the file list; reviewer
+  -- Opening an explorer session leaves the cursor in the file list; revue
   -- only moves into the diff pane when no panel owns the focus.
   local pane = vim.api.nvim_get_current_win()
   vim.cmd("vsplit")
@@ -1191,8 +1204,8 @@ end
 
 local ok, err = xpcall(main, debug.traceback)
 if not ok then
-  io.stderr:write("reviewer tests failed: " .. tostring(err) .. "\n")
+  io.stderr:write("revue tests failed: " .. tostring(err) .. "\n")
   os.exit(1)
 end
-print("reviewer tests: OK")
+print("revue tests: OK")
 os.exit(0)

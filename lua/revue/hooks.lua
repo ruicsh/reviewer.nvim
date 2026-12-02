@@ -1,6 +1,6 @@
 local M = {}
 
-local marks = require("reviewer.marks")
+local marks = require("revue.marks")
 
 ---@type number|nil tabpage with the active codediff session
 local current_tabpage = nil
@@ -312,7 +312,7 @@ function M.on_session_created(tabpage)
     if buf_augroup then
       pcall(vim.api.nvim_del_augroup_by_id, buf_augroup)
     end
-    buf_augroup = vim.api.nvim_create_augroup("reviewer_buf_marks", { clear = true })
+    buf_augroup = vim.api.nvim_create_augroup("revue_buf_marks", { clear = true })
     vim.api.nvim_create_autocmd({ "BufEnter", "BufWinEnter" }, {
       group = buf_augroup,
       callback = function()
@@ -368,7 +368,7 @@ function M.on_session_closed()
     pcall(vim.api.nvim_del_augroup_by_id, buf_augroup)
     buf_augroup = nil
   end
-  require("reviewer.keymaps").cleanup_session()
+  require("revue.keymaps").cleanup_session()
 end
 
 return M

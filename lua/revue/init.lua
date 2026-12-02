@@ -1,23 +1,23 @@
 local M = {}
 
-local hooks = require("reviewer.hooks")
-local keymaps = require("reviewer.keymaps")
-local store = require("reviewer.store")
-local marks = require("reviewer.marks")
-local send = require("reviewer.send")
-local popup = require("reviewer.popup")
-local reference = require("reviewer.reference")
-local notify = require("reviewer.notify")
+local hooks = require("revue.hooks")
+local keymaps = require("revue.keymaps")
+local store = require("revue.store")
+local marks = require("revue.marks")
+local send = require("revue.send")
+local popup = require("revue.popup")
+local reference = require("revue.reference")
+local notify = require("revue.notify")
 
 local initialized = false
 ---Pending redraw after a window resize, coalescing the burst of events a drag
 ---emits.
 local resize_timer
 
----Attach reviewer to codediff sessions and fugitive status buffers.
----@param opts? { sidekick?: { tool?: string }, keys?: ReviewerKeys, history?: { max_entries?: number|false, ttl?: number|false|string }, reference?: fun(cb: fun(file: string|nil))|false, silent?: boolean } `sidekick.tool` is the sidekick tool that receives sent comments; nil keeps sidekick's current tool. `keys` overrides the buffer-local keymaps. `history` sets how many past comment texts the popup keeps and for how long. `reference` replaces the `vim.ui.select` file picker used by the popup's reference key; it calls `cb` with a repository-relative file path, or nil when cancelled. Set it to `false` to turn the action off. `silent` mutes info and warning messages; errors still show.
+---Attach revue to codediff sessions and fugitive status buffers.
+---@param opts? { sidekick?: { tool?: string }, keys?: RevueKeys, history?: { max_entries?: number|false, ttl?: number|false|string }, reference?: fun(cb: fun(file: string|nil))|false, silent?: boolean } `sidekick.tool` is the sidekick tool that receives sent comments; nil keeps sidekick's current tool. `keys` overrides the buffer-local keymaps. `history` sets how many past comment texts the popup keeps and for how long. `reference` replaces the `vim.ui.select` file picker used by the popup's reference key; it calls `cb` with a repository-relative file path, or nil when cancelled. Set it to `false` to turn the action off. `silent` mutes info and warning messages; errors still show.
 function M.setup(opts)
-  -- plugin/reviewer.lua calls setup() with no opts after the user's config has
+  -- plugin/revue.lua calls setup() with no opts after the user's config has
   -- already called setup(opts); skip it so the user's config is not reset.
   if opts == nil and initialized then
     return
@@ -34,11 +34,11 @@ function M.setup(opts)
     return
   end
 
-  vim.api.nvim_set_hl(0, "ReviewerComment", { link = "Comment", default = true })
-  vim.api.nvim_set_hl(0, "ReviewerRange", { link = "Visual", default = true })
-  vim.api.nvim_set_hl(0, "ReviewerReference", { link = "Identifier", default = true })
+  vim.api.nvim_set_hl(0, "RevueComment", { link = "Comment", default = true })
+  vim.api.nvim_set_hl(0, "RevueRange", { link = "Visual", default = true })
+  vim.api.nvim_set_hl(0, "RevueReference", { link = "Identifier", default = true })
 
-  local augroup = vim.api.nvim_create_augroup("reviewer", { clear = true })
+  local augroup = vim.api.nvim_create_augroup("revue", { clear = true })
 
   vim.api.nvim_create_autocmd("User", {
     group = augroup,
@@ -109,7 +109,7 @@ function M.setup(opts)
         if ok and lifecycle.get_session(vim.api.nvim_get_current_tabpage()) then
           marks.refresh(hooks.current_scope())
         end
-        local ok_fugitive, fugitive = pcall(require, "reviewer.sources.fugitive")
+        local ok_fugitive, fugitive = pcall(require, "revue.sources.fugitive")
         if not ok_fugitive then
           return
         end
@@ -132,7 +132,7 @@ function M.setup(opts)
   vim.api.nvim_create_autocmd("BufWinEnter", {
     group = augroup,
     callback = function(ev)
-      local ok, fugitive = pcall(require, "reviewer.sources.fugitive")
+      local ok, fugitive = pcall(require, "revue.sources.fugitive")
       if ok and fugitive.matches(ev.buf) then
         fugitive.refresh(ev.buf)
       end
@@ -167,10 +167,10 @@ function M.setup(opts)
   initialized = true
 end
 
----Attach reviewer to a fugitive status buffer and key the store to its repo.
+---Attach revue to a fugitive status buffer and key the store to its repo.
 ---@param bufnr number
 function M._attach_fugitive(bufnr)
-  local ok, fugitive = pcall(require, "reviewer.sources.fugitive")
+  local ok, fugitive = pcall(require, "revue.sources.fugitive")
   if not ok or not bufnr or not fugitive.matches(bufnr) then
     return
   end
@@ -235,7 +235,7 @@ end
 ---are cleared.
 function M.close()
   local bufnr = vim.api.nvim_get_current_buf()
-  local codediff = require("reviewer.sources.codediff")
+  local codediff = require("revue.sources.codediff")
   store.clear()
   marks.clear_all()
   if codediff.matches(bufnr) then
@@ -243,7 +243,7 @@ function M.close()
     pcall(vim.cmd, "tabclose")
     return
   end
-  require("reviewer.keymaps").detach(bufnr)
+  require("revue.keymaps").detach(bufnr)
 end
 
 ---@return number

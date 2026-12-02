@@ -3,7 +3,7 @@
 --
 -- This is the end-to-end check for the codediff source: a real :CodeDiff
 -- session, real lifecycle revisions, real panel selection. The scope mapping
--- itself is covered by tests/test_reviewer.lua; here the codediff contract it
+-- itself is covered by tests/test_revue.lua; here the codediff contract it
 -- reads is: which revision a pane shows for a staged, an unstaged, a revision
 -- pair, and a history entry.
 vim.env.VSCODE_DIFF_NO_AUTO_INSTALL = "1"
@@ -41,16 +41,16 @@ vim.cmd("runtime plugin/codediff.lua")
 local lifecycle = require("codediff.ui.lifecycle")
 local explorer_tree = require("codediff.ui.explorer.tree")
 local history_panel = require("codediff.ui.history")
-local hooks = require("reviewer.hooks")
-local store = require("reviewer.store")
-local keymaps = require("reviewer.keymaps")
-local position = require("reviewer.position")
-local marks = require("reviewer.marks")
+local hooks = require("revue.hooks")
+local store = require("revue.store")
+local keymaps = require("revue.keymaps")
+local position = require("revue.position")
+local marks = require("revue.marks")
 
 require("codediff").setup({})
-require("reviewer").setup({})
+require("revue").setup({})
 
-local ns = vim.api.nvim_create_namespace("reviewer")
+local ns = vim.api.nvim_create_namespace("revue")
 
 local function eq(actual, expected, msg)
   assert(actual == expected, string.format("%s: expected %s, got %s", msg, tostring(expected), tostring(actual)))
@@ -174,7 +174,7 @@ local function main()
   local _, mod_win = lifecycle.get_windows(tab)
   wait_for(function()
     return mod_win and vim.api.nvim_win_is_valid(mod_win) and keymaps.is_attached(vim.api.nvim_win_get_buf(mod_win))
-  end, "reviewer attaches to the staged pane")
+  end, "revue attaches to the staged pane")
   vim.api.nvim_set_current_win(mod_win)
   vim.api.nvim_win_set_cursor(mod_win, { 2, 0 })
   local pos = position.get()
@@ -182,7 +182,7 @@ local function main()
   eq(pos and pos.scope, "staged", "position carries the index scope")
 
   local staged = store.add("a.txt", 2, "staged note", "new", nil, "staged")
-  require("reviewer.sources.codediff").refresh(0)
+  require("revue.sources.codediff").refresh(0)
   assert(
     box_text(vim.api.nvim_win_get_buf(mod_win), 1):find("staged note", 1, true),
     "a staged comment is drawn in the staged pane"

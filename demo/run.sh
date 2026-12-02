@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Start the demo session: the throwaway repo, in the user's own Neovim config.
 #
-# reviewer.nvim is prepended to the runtimepath so the recording shows the
+# revue.nvim is prepended to the runtimepath so the recording shows the
 # working tree instead of whatever the plugin manager has checked out.
 #
 # lazy.nvim resets the runtimepath during startup, which drops the early

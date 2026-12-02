@@ -12,11 +12,11 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$here/work/acme-api"
 
-# reviewer.nvim keys its store by a hash of the repository root plus the branch.
-# Same formula as lua/reviewer/store.lua, so the demo starts with no comments.
+# revue.nvim keys its store by a hash of the repository root plus the branch.
+# Same formula as lua/revue/store.lua, so the demo starts with no comments.
 # The repository-wide comment history is dropped too: the recording shows the
 # two comments it just wrote, not leftovers from an earlier take.
-store="$HOME/.local/share/nvim/reviewer"
+store="$HOME/.local/share/nvim/revue"
 if [ -d "$store" ]; then
   key="$(
     python3 - "$repo" <<'PY'
