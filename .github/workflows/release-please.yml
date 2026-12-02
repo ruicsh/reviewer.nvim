@@ -16,5 +16,27 @@ jobs:
       # A personal access token is optional. Without it, release PRs opened with
       # GITHUB_TOKEN do not trigger CI; the merge still works.
       - uses: googleapis/release-please-action@v5
+        id: release
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+
+      # Merge the release PR as soon as it is opened or updated, so a pushed
+      # feature releases itself. The retry covers the moment GitHub still reports
+      # the fresh PR as not mergeable.
+      # Without RELEASE_PLEASE_TOKEN the merge is done with GITHUB_TOKEN, which
+      # does not start CI or this workflow again; the tag then waits for the
+      # next push. Configure the token to let the merge trigger the release.
+      - name: Merge the release PR
+        if: steps.release.outputs.pr
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ fromJSON(steps.release.outputs.pr).number }}
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if gh pr merge "$PR" --squash --delete-branch; then
+              exit 0
+            fi
+            sleep 15
+          done
+          exit 1
