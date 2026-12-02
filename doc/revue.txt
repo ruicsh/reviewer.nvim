@@ -35,6 +35,7 @@ Features:
 2. REQUIREMENTS                                      *revue-requirements*
 
 - Neovim >= 0.10
+- git
 - codediff.nvim and/or vim-fugitive
 - sidekick.nvim (only for sending)
 
@@ -45,7 +46,7 @@ No other UI dependency: the comment popup is a plain floating window.
 
 With lazy.nvim: >lua
   {
-    "you/revue.nvim",
+    "ruicsh/revue.nvim",
     dependencies = {
       { "esmuellert/codediff.nvim", optional = true },
       { "tpope/vim-fugitive", optional = true },
@@ -100,10 +101,11 @@ Options: >lua
       prev_comment = "[n", -- previous comment in the file
       send_comments = "<localleader>s", -- send to sidekick, then clear
       close_review = "<localleader>q", -- clear comments, close the tab
-      -- Comment popup only: walk the history. false disables either key.
+      -- Comment popup only. Set any of them to false to disable it.
       prev_history = "<C-p>", -- older comment
       next_history = "<C-n>", -- newer comment, then the draft
       reference = "<C-f>", -- insert a reference to another file
+      preview = "<C-w>", -- focus the code preview to scroll
     },
   }
 <
@@ -195,12 +197,12 @@ covers.
 codediff session opens, so set `vim.g.maplocalleader` before you open
 codediff.
 
-Comment popup: |<C-s>| submits, |<Esc>| or |q| cancels. The file is previewed
-above the input in its own syntax, scrolled to the commented lines and with them
-highlighted with `RevueRange`, so the code under the float stays readable. |<C-w>| focuses the
-preview, where normal-mode scrolling reads any part of the file; the same key
-returns to the input, and |<Esc>| or |q| there still cancels the whole popup.
-|<C-p>| walks back
+Comment popup: |<C-s>| (or |<CR>| in normal mode) submits, |<Esc>| or |q|
+cancels. The file is previewed above the input in its own syntax, scrolled to
+the commented lines and with them highlighted with `RevueRange`, so the code
+under the float stays readable. |<C-w>| focuses the preview, where normal-mode
+scrolling reads any part of the file; the same key returns to the input, and
+|<Esc>| or |q| there still cancels the whole popup. |<C-p>| walks back
 through your past comment texts and |<C-n>| returns toward the draft, so a
 recent comment can be reused without retyping it. Both keys come from
 `prev_history` and `next_history` in `keys`.
@@ -224,9 +226,11 @@ in a later review.
 6. STORAGE                                              *revue-storage*
 
 One JSON store per repository and branch, in
-`~/.local/share/nvim/revue/<repo>-<branch>.json`. Comments on one branch
-never show on another. A codediff review and a fugitive status review of the
-same branch share the store file. On first load after upgrading from
+`~/.local/share/nvim/revue/<hash>-<branch>.json`, where `<hash>` identifies the
+repository and `<branch>` is sanitized. Comments on one branch never show on
+another. A codediff review and a fugitive status review of the same branch share
+the store file. Comment-text history lives beside it in `history-<hash>.json`,
+shared by every branch of the repository. On first load after upgrading from
 reviewer.nvim, the old `reviewer` directory moves to `revue`, so existing
 comments and history carry over.
 
@@ -279,7 +283,8 @@ reference line, its text, the reviewed code as a quote, then a blank line: >text
 A `~` before the line number marks the old (left) side of the diff; the header
 only mentions it when such a comment is present. Inline diffs never produce one,
 since the original pane is not shown. A bare path
-is a file-level comment. `start-end` is a multi-line comment.
+is a file-level comment. `start-end` is a multi-line comment. A scoped comment
+appends its scope, for example `src/api.ts:12 (staged)`.
 Comment text is flattened to one line. The quoted code is the comment's first
 line, and is omitted for a file comment and a blank line. After sending, all
 comments and their inline marks are removed.
