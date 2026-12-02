@@ -22,6 +22,7 @@ Features:
 - Inline comments on diff lines, with a floating input popup
 - Multi-line comments on a visual selection
 - File-level comments
+- Reuse a past comment text from the popup history
 - Comments stored per repository and branch
 - Send every comment to sidekick.nvim as markdown, then clear them
 
@@ -62,23 +63,33 @@ Options: >lua
   opts = {
     sidekick = {
       -- sidekick tool that receives the comments; nil = sidekick's current tool
-      tool = "copilot",
+      tool = "claude",
     },
     -- Mute the "comment added" style messages and warnings. Errors still show,
     -- so a failed send is never silent.
     silent = false,
+    -- Past comment texts offered in the popup. Defaults: last 50, kept 30 days.
+    -- `max_entries = false` removes the count cap; `ttl = false` keeps entries
+    -- forever. `ttl` also accepts "12h", "2w", or a number of seconds.
+    history = {
+      max_entries = 50,
+      ttl = "30d",
+    },
     -- Keys are buffer-local to the codediff panes. Omit a key to keep its
     -- default; set it to false to disable that action.
     keys = {
-      add_comment = "<localleader>a",
-      file_comment = "<localleader>A",
-      edit_comment = "<localleader>e",
-      delete_comment = "<localleader>d",
-      list_comments = "<localleader>l",
-      next_comment = "]n",
-      prev_comment = "[n",
-      send_comments = "<localleader>s",
-      close_review = "<localleader>q",
+      add_comment = "<localleader>a", -- add at cursor or on a range
+      file_comment = "<localleader>A", -- add or edit the file comment
+      edit_comment = "<localleader>e", -- edit the comment at the cursor
+      delete_comment = "<localleader>d", -- delete the comment at the cursor
+      list_comments = "<localleader>l", -- list comments and jump to one
+      next_comment = "]n", -- next comment in the file
+      prev_comment = "[n", -- previous comment in the file
+      send_comments = "<localleader>s", -- send to sidekick, then clear
+      close_review = "<localleader>q", -- clear comments, close the tab
+      -- Comment popup only: walk the history. false disables either key.
+      prev_history = "<C-p>", -- older comment
+      next_history = "<C-n>", -- newer comment, then the draft
     },
   }
 <
@@ -131,6 +142,11 @@ In a codediff diff or a fugitive status buffer: >text
   <localleader>s   Send all comments to sidekick, then clear  key: send_comments
   <localleader>q   Clear comments and close the review tab    key: close_review
 <
+
+In the comment popup: >text
+  <C-p>            Insert an older past comment               key: prev_history
+  <C-n>            Move forward and restore the draft         key: next_history
+<
 Set a `key` option to `false` to disable that action.
 The diff buffers stay editable: no key the plugin sets shadows a normal Vim
 editing key, so you can fix the file in the codediff pane. In a fugitive status
@@ -150,7 +166,16 @@ covers.
 codediff session opens, so set `vim.g.maplocalleader` before you open
 codediff.
 
-Comment popup: |<C-s>| submits, |<Esc>| or |q| cancels.
+Comment popup: |<C-s>| submits, |<Esc>| or |q| cancels. |<C-p>| walks back
+through your past comment texts and |<C-n>| returns toward the draft, so a
+recent comment can be reused without retyping it. Both keys come from
+`prev_history` and `next_history` in `keys`.
+
+Comment text is kept in a repository-wide history, newest first, and is not
+keyed by branch. By default the last 50 texts are kept for 30 days; see
+`history` in |reviewer-installation| for `max_entries` and `ttl`. The history
+outlives sending or closing a review, so feedback written earlier can be reused
+in a later review.
 
 ================================================================================
 6. STORAGE                                              *reviewer-storage*

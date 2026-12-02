@@ -1,15 +1,48 @@
 local M = {}
 
+local defaults = {
+  prev_history = "<C-p>",
+  next_history = "<C-n>",
+}
+
+---@type { prev_history: string|false, next_history: string|false }
+local config = vim.deepcopy(defaults)
+
+---Override the popup keys. Omitted keys keep their default; `false` or an empty
+---string disables that direction.
+---@param opts? { prev_history?: string|false, next_history?: string|false }
+function M.setup(opts)
+  config = vim.deepcopy(defaults)
+  if opts then
+    for key in pairs(defaults) do
+      if opts[key] ~= nil then
+        config[key] = opts[key]
+      end
+    end
+  end
+end
+
 ---Open the comment input popup. `<C-s>` submits; `<Esc>` or `q` cancels.
+---`prev_history` walks back through `history` and `next_history` forward;
+---reaching the end restores the draft that was in the buffer before the first
+---step.
 ---@param initial_text? string
 ---@param callback fun(text: string|nil)
-function M.open(initial_text, callback)
+---@param history? string[] past comment texts, newest first
+function M.open(initial_text, callback, history)
   local prev_win = vim.api.nvim_get_current_win()
+  history = history or {}
 
   local width = 60
   local height = 8
   local buf = vim.api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = "wipe"
+
+  local history_key = config.prev_history
+  local title = " Comment (<C-s> to submit) "
+  if #history > 0 and history_key and history_key ~= "" then
+    title = string.format(" Comment (<C-s> submit, %s history) ", history_key)
+  end
 
   local win = vim.api.nvim_open_win(buf, true, {
     relative = "editor",
@@ -19,7 +52,7 @@ function M.open(initial_text, callback)
     col = math.max(0, math.floor((vim.o.columns - width) / 2)),
     style = "minimal",
     border = "rounded",
-    title = " Comment (<C-s> to submit) ",
+    title = title,
     title_pos = "center",
   })
 
@@ -30,6 +63,30 @@ function M.open(initial_text, callback)
   -- Set after opening so FileType autocmds (spell, ...) apply to this window.
   vim.bo[buf].filetype = "markdown"
   vim.cmd("startinsert")
+
+  local index = 0 ---@type number 0 = the draft in the buffer; n = history[n]
+  local draft ---@type string|nil
+
+  local function set_text(text)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(text, "\n"))
+  end
+
+  ---One step through the history: +1 is older, -1 moves back toward the draft.
+  local function step(delta)
+    if #history == 0 then
+      return
+    end
+    if index == 0 and delta > 0 then
+      draft = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+    end
+    local target = math.max(0, math.min(#history, index + delta))
+    if target == index then
+      return
+    end
+    index = target
+    set_text(index == 0 and (draft or "") or history[index])
+    vim.cmd("startinsert!")
+  end
 
   local function restore_focus()
     vim.defer_fn(function()
@@ -63,6 +120,19 @@ function M.open(initial_text, callback)
     callback(nil)
   end
 
+  local function map(key, rhs, desc)
+    local lhs = config[key]
+    if lhs and lhs ~= "" then
+      vim.keymap.set({ "i", "n" }, lhs, rhs, { buffer = buf, noremap = true, desc = desc })
+    end
+  end
+
+  map("prev_history", function()
+    step(1)
+  end, "Older comment")
+  map("next_history", function()
+    step(-1)
+  end, "Newer comment")
   vim.keymap.set({ "i", "n" }, "<C-s>", submit, { buffer = buf, noremap = true })
   vim.keymap.set("n", "<CR>", submit, { buffer = buf, noremap = true })
   vim.keymap.set("n", "<Esc>", cancel, { buffer = buf, noremap = true })

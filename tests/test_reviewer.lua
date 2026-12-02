@@ -140,6 +140,63 @@ local function main()
   eq(location.format(range), "src/a.lua:10-14", "range location")
   eq(location.format({ file = "f", line = 10, end_line = 14, side = "old" }), "f:~10-14", "old-side range location")
 
+  -- Every comment text joins a repository-wide history, newest first, so the
+  -- popup can offer a previous comment for reuse.
+  local history = store.history()
+  eq(history[1], "single", "newest comment is first in the history")
+  eq(history[2], "spans lines", "history walks back through recent comments")
+  eq(history[#history], "line one\nsecond line", "a multi-line comment is kept whole")
+  local duplicate = store.add("src/a.lua", 21, "single", "new")
+  eq(store.history()[1], "single", "reusing the newest text keeps it at the front")
+  eq(#store.history(), #history, "repeated text is not duplicated in the history")
+  store.delete(duplicate.id)
+
+  -- Retention is configurable: an age window and a count cap.
+  local history_file = vim.fn.glob(vim.fn.stdpath("data") .. "/reviewer/history-*.json", false, true)[1]
+  assert(history_file, "history file exists")
+  vim.fn.writefile({
+    vim.fn.json_encode({
+      { text = "ancient", at = os.time() - 40 * 86400 },
+      { text = "recent", at = os.time() },
+    }),
+  }, history_file)
+  store.setup({ ttl = "30d" })
+  eq(table.concat(store.history(), ","), "recent", "ttl drops entries older than the window")
+  store.setup({ ttl = false })
+  eq(#store.history(), 2, "ttl = false keeps entries forever")
+
+  -- The cap applies on read too, so lowering max_entries truncates the popup
+  -- right away instead of waiting for the next comment to be written.
+  vim.fn.writefile({
+    vim.fn.json_encode({
+      { text = "newest", at = os.time() },
+      { text = "older", at = os.time() },
+      { text = "oldest", at = os.time() },
+    }),
+  }, history_file)
+  store.setup({ ttl = false, max_entries = 2 })
+  eq(table.concat(store.history(), ","), "newest,older", "max_entries caps the history on read")
+  eq(#store.history(), 2, "the cap is applied however often history is read")
+
+  -- A malformed ttl is reported instead of silently keeping entries forever.
+  local warned
+  local original_notify = vim.notify
+  vim.notify = function(msg, level)
+    warned = { msg = msg, level = level }
+  end
+  store.setup({ ttl = "often" })
+  vim.notify = original_notify
+  assert(warned and warned.level == vim.log.levels.WARN, "an invalid ttl warns")
+  eq(table.concat(store.history(), ","), "newest,older,oldest", "an invalid ttl keeps entries forever")
+
+  vim.fn.writefile({ vim.fn.json_encode({ "legacy" }) }, history_file)
+  eq(table.concat(store.history(), ","), "legacy", "a legacy string entry is kept")
+  store.setup({ max_entries = 1 })
+  local third = store.add("src/a.lua", 22, "third", "new")
+  eq(table.concat(store.history(), ","), "third", "max_entries caps the history")
+  store.delete(third.id)
+  store.setup({})
+
   -- Range marks: sign on the first line, box under the last, highlight between.
   local marks = require("reviewer.marks")
   local marks_buf = vim.api.nvim_create_buf(false, true)
@@ -367,7 +424,8 @@ local function main()
   assert(sent:find("`src/a.lua:10-14`", 1, true), "range location in the payload")
   eq(sent_opts.name, "copilot", "configured tool is passed to sidekick")
   eq(store.count(), 0, "send clears comments")
-  eq(#vim.fn.glob(vim.fn.stdpath("data") .. "/reviewer/*.json", false, true), 0, "send removes store file")
+  eq(#vim.fn.glob(vim.fn.stdpath("data") .. "/reviewer/*feature-x.json", false, true), 0, "send removes store file")
+  assert(#store.history() > 0, "sending a review keeps the comment history for reuse")
 
   -- A comment records the code at its line and the HEAD it was written at, so a
   -- later send can tell when the agent moved that code.
@@ -738,6 +796,57 @@ local function main()
   eq(ranged.end_line, 5, "range comment ends at the selection end")
   eq(location.format(ranged), "bar.lua:2-5", "range comment location")
   store.delete(ranged.id)
+
+  -- The popup walks back through the history and returns to the draft. The
+  -- draft is filled directly: a headless Neovim stays in normal mode, so typed
+  -- characters would be read as normal-mode commands.
+  local popup_result = "unset"
+  popup.open(nil, function(text)
+    popup_result = text or "cancelled"
+  end, { "newest", "older" })
+  local popup_buf = vim.api.nvim_get_current_buf()
+  local function popup_keys(keys)
+    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, false, true), "xt", false)
+  end
+  local function popup_text()
+    return table.concat(vim.api.nvim_buf_get_lines(popup_buf, 0, -1, false), "\n")
+  end
+  vim.api.nvim_buf_set_lines(popup_buf, 0, -1, false, { "draft text" })
+  popup_keys("<C-p>")
+  eq(popup_text(), "newest", "the first history step shows the latest comment")
+  popup_keys("<C-p>")
+  eq(popup_text(), "older", "the next step shows an older comment")
+  popup_keys("<C-n>")
+  eq(popup_text(), "newest", "walking forward returns through the history")
+  popup_keys("<C-n>")
+  eq(popup_text(), "draft text", "walking past the newest restores the draft")
+  popup_keys("<Esc>")
+  eq(popup_result, "cancelled", "cancelling the popup does not submit the draft")
+
+  -- The popup history keys come from `keys`, so a user can change or disable
+  -- them without touching the review-buffer keys.
+  local function popup_has_map(bufnr, lhs)
+    for _, m in ipairs(vim.api.nvim_buf_get_keymap(bufnr, "i")) do
+      if m.lhs:lower() == lhs:lower() then
+        return true
+      end
+    end
+    return false
+  end
+  popup.setup({ prev_history = "<C-k>", next_history = false })
+  popup.open(nil, function() end, { "older" })
+  local custom_buf = vim.api.nvim_get_current_buf()
+  eq(popup_has_map(custom_buf, "<C-k>"), true, "prev_history honors a custom key")
+  eq(popup_has_map(custom_buf, "<C-p>"), false, "a custom key replaces the default")
+  eq(popup_has_map(custom_buf, "<C-n>"), false, "next_history = false disables the key")
+  popup_keys("<C-k>")
+  eq(
+    table.concat(vim.api.nvim_buf_get_lines(custom_buf, 0, -1, false), "\n"),
+    "older",
+    "the custom key walks the history"
+  )
+  popup_keys("<Esc>")
+  popup.setup({})
 
   package.loaded["codediff.core.virtual_file"] = nil
   package.preload["codediff.core.virtual_file"] = nil

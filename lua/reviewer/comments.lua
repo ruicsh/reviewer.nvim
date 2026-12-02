@@ -59,7 +59,7 @@ function M.add_at_cursor()
       refresh_marks(source, bufnr)
       notify("Comment added", vim.log.levels.INFO)
     end
-  end)
+  end, store.history())
 end
 
 ---First and last line of the visual selection. A Lua mapping in visual mode
@@ -128,7 +128,7 @@ function M.add_range()
         notify("Comment added", vim.log.levels.INFO)
       end
     end
-  end)
+  end, store.history())
 end
 
 function M.file_comment()
@@ -148,7 +148,7 @@ function M.file_comment()
         refresh_marks(source, bufnr)
         notify("File comment updated", vim.log.levels.INFO)
       end
-    end)
+    end, store.history())
   else
     popup.open(nil, function(text)
       if text then
@@ -156,7 +156,7 @@ function M.file_comment()
         refresh_marks(source, bufnr)
         notify("File comment added", vim.log.levels.INFO)
       end
-    end)
+    end, store.history())
   end
 end
 
@@ -175,7 +175,7 @@ function M.edit_at_cursor()
       refresh_marks(source, bufnr)
       notify("Comment updated", vim.log.levels.INFO)
     end
-  end)
+  end, store.history())
 end
 
 function M.delete_at_cursor()

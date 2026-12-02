@@ -2,6 +2,53 @@ local M = {}
 
 local data_dir = vim.fn.stdpath("data") .. "/reviewer"
 
+local duration_units = { s = 1, m = 60, h = 3600, d = 86400, w = 604800 }
+
+---Seconds for a duration option, or nil when it is `false` or invalid.
+---@param value number|string|false|nil
+---@return number|nil
+local function duration(value)
+  if value == false or value == nil then
+    return nil
+  end
+  if type(value) == "number" then
+    return math.max(0, value)
+  end
+  local amount, unit = value:match("^%s*(%d+)%s*([smhdw])%s*$")
+  if not amount then
+    return nil
+  end
+  return tonumber(amount) * duration_units[unit]
+end
+
+---History retention for the comment popup. `max_entries = false` removes the
+---count cap; `ttl = false` keeps entries forever. A `ttl` string accepts `s`,
+---`m`, `h`, `d`, and `w`, or a number of seconds.
+local history_defaults = {
+  max_entries = 50,
+  ttl = "30d",
+}
+
+---@type { max_entries: number|false, ttl: number|false|string }
+local history_config = vim.deepcopy(history_defaults)
+
+---@param opts? { max_entries?: number|false, ttl?: number|false|string }
+function M.setup(opts)
+  history_config = vim.tbl_extend("force", vim.deepcopy(history_defaults), opts or {})
+  local ttl = history_config.ttl
+  -- A typo'd ttl falls back to keeping entries forever, so say so rather than
+  -- let the value fail silently.
+  if ttl ~= false and ttl ~= nil and type(ttl) ~= "number" and duration(ttl) == nil then
+    require("reviewer.notify").notify(
+      string.format(
+        'history.ttl %q is not a duration (use "30d", "12h", or seconds); keeping entries forever',
+        tostring(ttl)
+      ),
+      vim.log.levels.WARN
+    )
+  end
+end
+
 ---@class ReviewerComment
 ---@field id string
 ---@field file string repository-relative path
@@ -190,19 +237,142 @@ local function storage_path()
   return path_cache
 end
 
-local function persist()
-  local path = storage_path()
-  if not path then
-    return
+---Path of the repository-wide history of comment texts. It is not keyed by
+---branch: feedback written on one branch is worth reusing on another. The file
+---outlives `clear`, so sending or closing a review keeps the history.
+---@return string|nil
+local function history_path()
+  local root = repo_root or git_line({ "git", "rev-parse", "--show-toplevel" })
+  if not root then
+    return nil
   end
+  return string.format("%s/history-%s.json", data_dir, hash(root))
+end
+
+---@param path string
+---@param value table
+local function write_json(path, value)
   pcall(vim.fn.mkdir, vim.fn.fnamemodify(path, ":h"), "p")
   -- Write to a temp file then rename so a crash mid-write cannot corrupt the store.
   local tmp = path .. ".tmp"
   local file = io.open(tmp, "w")
   if file then
-    file:write(vim.fn.json_encode(M.comments))
+    file:write(vim.fn.json_encode(value))
     file:close()
     os.rename(tmp, path)
+  end
+end
+
+local function persist()
+  local path = storage_path()
+  if path then
+    write_json(path, M.comments)
+  end
+end
+
+---History entries with the time each text was last written. Legacy files kept
+---plain strings; those are treated as written now so an upgrade keeps them.
+---@return { text: string, at: number }[]
+local function load_history()
+  local path = history_path()
+  if not path or vim.fn.filereadable(path) == 0 then
+    return {}
+  end
+  local file = io.open(path, "r")
+  if not file then
+    return {}
+  end
+  local content = file:read("*a")
+  file:close()
+  local ok, data = pcall(vim.fn.json_decode, content)
+  if not ok or type(data) ~= "table" then
+    return {}
+  end
+  local now = os.time()
+  local out = {}
+  for _, entry in ipairs(data) do
+    if type(entry) == "string" and entry ~= "" then
+      table.insert(out, { text = entry, at = now })
+    elseif type(entry) == "table" and type(entry.text) == "string" and entry.text ~= "" then
+      table.insert(out, { text = entry.text, at = tonumber(entry.at) or now })
+    end
+  end
+  return out
+end
+
+---True when `entry` is inside the configured time window. A nil `ttl` (the
+---`false` option) keeps every entry.
+---@param entry { text: string, at: number }
+---@param ttl number|nil seconds
+---@param now number
+---@return boolean
+local function fresh(entry, ttl, now)
+  return ttl == nil or now - entry.at < ttl
+end
+
+---Entries inside the configured `ttl`, newest first and deduplicated. Both the
+---read and write paths start here so they can never disagree on what is kept.
+---@param now number
+---@return { text: string, at: number }[]
+local function fresh_entries(now)
+  local ttl = duration(history_config.ttl)
+  local list, seen = {}, {}
+  for _, entry in ipairs(load_history()) do
+    if fresh(entry, ttl, now) and not seen[entry.text] then
+      seen[entry.text] = true
+      table.insert(list, entry)
+    end
+  end
+  return list
+end
+
+---Drop the oldest entries (the tail) until `list` fits `max_entries`. A nil or
+---non-positive cap keeps the whole list.
+---@param list { text: string, at: number }[]
+---@return { text: string, at: number }[]
+local function capped(list)
+  local max_entries = history_config.max_entries
+  if type(max_entries) == "number" and max_entries > 0 then
+    while #list > max_entries do
+      table.remove(list)
+    end
+  end
+  return list
+end
+
+---Past comment texts, newest first and deduplicated, with expired entries and
+---anything past the count cap dropped. Uses the repository the store is keyed
+---to, so a review surface opened outside a repo has no history.
+---@return string[]
+function M.history()
+  local out = {}
+  for _, entry in ipairs(capped(fresh_entries(os.time()))) do
+    table.insert(out, entry.text)
+  end
+  return out
+end
+
+---Move `text` to the front of the history, dropping an older copy, expired
+---entries, and anything past the configured cap. Called for every new and
+---edited comment, not only on send, so the history is ready next popup.
+---@param text string
+local function remember(text)
+  local trimmed = text:gsub("%s+$", "")
+  if trimmed == "" then
+    return
+  end
+  local now = os.time()
+  local list = {}
+  for _, entry in ipairs(fresh_entries(now)) do
+    if entry.text ~= trimmed then
+      table.insert(list, entry)
+    end
+  end
+  table.insert(list, 1, { text = trimmed, at = now })
+
+  local path = history_path()
+  if path then
+    write_json(path, capped(list))
   end
 end
 
@@ -269,6 +439,7 @@ function M.add(file, line, text, side, end_line, scope)
   end
   comment.head = M.head()
   table.insert(M.comments[file], comment)
+  remember(text)
   persist()
   return comment
 end
@@ -330,6 +501,7 @@ function M.update(id, text)
     for _, comment in ipairs(list) do
       if comment.id == id then
         comment.text = text
+        remember(text)
         persist()
         return true
       end

@@ -34,6 +34,8 @@ end
 ---@field prev_comment string|false Keymap for the previous comment
 ---@field send_comments string|false Keymap for sending comments to sidekick
 ---@field close_review string|false Keymap for closing the review
+---@field prev_history string|false Popup key for an older comment text
+---@field next_history string|false Popup key for a newer comment text
 
 ---@type ReviewerKeys
 local defaults = {
@@ -46,6 +48,8 @@ local defaults = {
   prev_comment = "[n",
   send_comments = "<localleader>s",
   close_review = "<localleader>q",
+  prev_history = "<C-p>",
+  next_history = "<C-n>",
 }
 
 ---@type ReviewerKeys
