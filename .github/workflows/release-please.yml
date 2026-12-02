@@ -27,14 +27,21 @@ jobs:
       # does not start CI or this workflow again; the tag then waits for the
       # next push. Configure the token to let the merge trigger the release.
       - name: Merge the release PR
-        if: steps.release.outputs.pr
+        if: steps.release.outputs.prs_created == 'true'
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          PR: ${{ fromJSON(steps.release.outputs.pr).number }}
+          # Keep the raw JSON: fromJSON() throws when the output is empty, and
+          # the runner evaluates env even on a skipped step.
+          PRS: ${{ steps.release.outputs.prs }}
         run: |
+          pr=$(printf '%s' "$PRS" | jq -r '.[0].number // empty')
+          if [ -z "$pr" ]; then
+            echo "release-please reported no PR to merge"
+            exit 0
+          fi
           for attempt in 1 2 3 4 5; do
-            if gh pr merge "$PR" --squash --delete-branch; then
+            if gh pr merge "$pr" --squash --delete-branch; then
               exit 0
             fi
             sleep 15
