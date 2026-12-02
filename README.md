@@ -146,6 +146,10 @@ this block duplicates the retry logic
 
 The payload is sidekick text: new-side comments use the tool's file reference (`@file#L10-20` for Claude, `@file :L10-L20` elsewhere) and expand to the file. Old-side comments keep `file:~10`, since a reference would point at the current file where the line no longer exists. `unstaged` and `untracked` keep the reference: their content is the working tree. `staged` keeps it while the file has no unstaged edits; otherwise plain form. `conflict:N`, `commit:`, `rev:` always plain, the only form that names where the line lives.
 
+## Health check
+
+Run `:checkhealth revue` after installing or upgrading. It reports the Neovim and git versions, whether codediff.nvim and vim-fugitive are installed, and whether every function revue calls still exists in them. A codediff or fugitive release that renames an internal function is reported there by name, instead of failing later on `:CodeDiff`.
+
 ## Tests
 
 ```bash

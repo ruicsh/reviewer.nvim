@@ -10,6 +10,7 @@ CONTENTS                                                  *revue-contents*
 5. Keymaps ......................... |revue-keymaps|
 6. Storage ......................... |revue-storage|
 7. Sending to sidekick ............. |revue-send|
+8. Health check .................... |revue-health|
 
 ================================================================================
 1. INTRODUCTION                                      *revue-introduction*
@@ -261,5 +262,20 @@ unstaged edits, so the index and the working tree agree at that line; once the
 working tree moves they keep the plain form. `conflict:N`, `commit:abc1234`,
 and `rev:a..b` always keep the plain form, because only it names the place the
 line lives.
+
+================================================================================
+8. HEALTH CHECK                                         *revue-health*
+
+Run `:checkhealth revue` after installing or upgrading. It reports:
+
+- the Neovim version (0.10 or newer)
+- whether `git` is on PATH
+- whether codediff.nvim and vim-fugitive are installed
+- whether every plugin function revue calls still exists
+
+revue reads codediff's lifecycle and fugitive's status buffer, so a plugin
+release can rename an internal function revue needs. The health check names the
+missing function and the module that owns it, instead of leaving a cryptic
+error for `:CodeDiff`.
 
 vim:tw=78:ts=8:noet:ft=help:norl:

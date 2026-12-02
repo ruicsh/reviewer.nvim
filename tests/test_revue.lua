@@ -1197,6 +1197,51 @@ local function main()
   eq(vim.api.nvim_get_current_win(), other, "without a panel the diff pane takes focus")
   vim.api.nvim_win_close(other, true)
 
+  -- :checkhealth revue names the plugin internals revue depends on, so a
+  -- codediff API change reports "get_session is missing" instead of failing
+  -- later on :CodeDiff. A stub lifecycle with no get_session must surface as an
+  -- error naming it.
+  local health = require("revue.health")
+  local report = { sections = {}, errors = {} }
+  local function record(level)
+    return function(msg)
+      if level == "start" then
+        report.sections[msg] = true
+      elseif level == "error" then
+        table.insert(report.errors, msg)
+      end
+    end
+  end
+  local out = {
+    start = record("start"),
+    ok = record("ok"),
+    warn = record("warn"),
+    error = record("error"),
+    info = record("info"),
+  }
+
+  local key = "codediff.ui.lifecycle"
+  local saved_preload, saved_loaded = package.preload[key], package.loaded[key]
+  package.preload[key] = function()
+    return { get_buffers = function() end }
+  end
+  package.loaded[key] = nil
+  local checked, check_err = pcall(health.check, out)
+  package.preload[key], package.loaded[key] = saved_preload, saved_loaded
+  assert(checked, ":checkhealth revue must not raise: " .. tostring(check_err))
+
+  for _, section in ipairs({ "Neovim", "git", "codediff.nvim", "fugitive (vim-fugitive)", "sidekick.nvim (send)" }) do
+    assert(report.sections[section], "health check reports the " .. section .. " section")
+  end
+  local named
+  for _, msg in ipairs(report.errors) do
+    if msg:find("get_session", 1, true) then
+      named = msg
+      break
+    end
+  end
+  assert(named, "a missing codediff lifecycle function is reported by name")
+
   vim.fn.chdir(repo)
   vim.fn.delete(repo, "rf")
   vim.fn.delete(neutral, "rf")
