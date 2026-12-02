@@ -23,6 +23,7 @@ Features:
 - Multi-line comments on a visual selection
 - File-level comments
 - Reuse a past comment text from the popup history
+- Reference another file from the comment popup
 - Comments stored per repository and branch
 - Send every comment to sidekick.nvim as markdown, then clear them
 
@@ -75,6 +76,10 @@ Options: >lua
       max_entries = 50,
       ttl = "30d",
     },
+    -- Replace the popup's reference picker. Called as reference(function(cb) end);
+    -- call cb with a repository-relative path, or cb(nil) when cancelled.
+    -- Defaults to vim.ui.select over the repo's files. false disables it.
+    reference = nil,
     -- Keys are buffer-local to the codediff panes. Omit a key to keep its
     -- default; set it to false to disable that action.
     keys = {
@@ -90,6 +95,7 @@ Options: >lua
       -- Comment popup only: walk the history. false disables either key.
       prev_history = "<C-p>", -- older comment
       next_history = "<C-n>", -- newer comment, then the draft
+      reference = "<C-f>", -- insert a reference to another file
     },
   }
 <
@@ -146,6 +152,7 @@ In a codediff diff or a fugitive status buffer: >text
 In the comment popup: >text
   <C-p>            Insert an older past comment               key: prev_history
   <C-n>            Move forward and restore the draft         key: next_history
+  <C-f>            Insert a reference to another file         key: reference
 <
 Set a `key` option to `false` to disable that action.
 The diff buffers stay editable: no key the plugin sets shadows a normal Vim
@@ -170,6 +177,15 @@ Comment popup: |<C-s>| submits, |<Esc>| or |q| cancels. |<C-p>| walks back
 through your past comment texts and |<C-n>| returns toward the draft, so a
 recent comment can be reused without retyping it. Both keys come from
 `prev_history` and `next_history` in `keys`.
+
+|<C-f>| inserts a reference to another file at the cursor: the default picker
+lists the repository's tracked and untracked files and inserts `@path` plus a
+trailing space, with the path highlighted by `ReviewerReference` (linked to
+`Identifier`). Set `keys.reference` to `false` to disable the key, `reference`
+to `false` to turn the action off, or `reference` to `function(cb)` to use your
+own picker: call `cb("path")`, or `cb(nil)` when cancelled. The reference is
+plain text in the comment, so it survives editing and history reuse and reaches
+the agent as written.
 
 Comment text is kept in a repository-wide history, newest first, and is not
 keyed by branch. By default the last 50 texts are kept for 30 days; see

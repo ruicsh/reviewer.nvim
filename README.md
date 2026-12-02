@@ -2,7 +2,7 @@
 
 Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/codediff.nvim) and [fugitive](https://github.com/tpope/vim-fugitive). Comment inline on a diff, then send all comments to [sidekick.nvim](https://github.com/folke/sidekick.nvim) with one key.
 
-![Commenting on a codediff hunk and on a line range, then sending both comments to the sidekick agent pane](assets/demo.gif)
+![Commenting on a codediff hunk and a line range, inserting a file reference, browsing past comments in the popup, then sending both comments to the sidekick agent pane](assets/demo.gif)
 
 ## Requirements
 
@@ -61,6 +61,10 @@ opts = {
     max_entries = 50,
     ttl = "30d",
   },
+  -- Replace the popup's reference picker. Called as `reference(function(cb) ... end)`;
+  -- call `cb` with a repository-relative path, or `cb(nil)` when cancelled.
+  -- Defaults to `vim.ui.select` over the repository's files. `false` disables it.
+  reference = nil,
   -- Keys are buffer-local to the codediff panes. Omit a key to keep its
   -- default; set it to false to disable that action.
   keys = {
@@ -76,6 +80,7 @@ opts = {
     -- Comment popup only. Walk back and forward through past comment texts.
     prev_history = "<C-p>", -- older comment
     next_history = "<C-n>", -- newer comment, then the draft
+    reference = "<C-f>", -- insert a reference to another file
   },
 }
 ```
@@ -95,12 +100,13 @@ opts = {
 | `<localleader>q` | `close_review`        | Clear comments and close the review tab                      |
 | `<C-p>`           | `prev_history`        | Popup: insert an older past comment                          |
 | `<C-n>`           | `next_history`        | Popup: move forward and restore the draft                    |
+| `<C-f>`           | `reference`           | Popup: insert a reference to another file                    |
 
 Diff buffers stay editable: no plugin key shadows a normal Vim editing key. In a fugitive status buffer `close_review` clears comments and detaches keys without closing the tab.
 
 `add_comment` works in visual mode: select lines, press `<localleader>a`. Ranges are line-based; a character-wise selection comments every line it touches. In a fugitive hunk the selection maps to file lines; a selection spanning both sides is refused, not guessed. The box sits under the last selected line; the range is highlighted with `ReviewerRange` (linked to `Visual`). Edit and delete find a range comment from any line it covers.
 
-`<localleader>` is resolved when keys are installed (codediff session open), so set `vim.g.maplocalleader` before opening codediff. Popup: `<C-s>` submits, `<Esc>` or `q` cancels, `<C-p>`/`<C-n>` walk through your past comment texts and back to the draft.
+`<localleader>` is resolved when keys are installed (codediff session open), so set `vim.g.maplocalleader` before opening codediff. Popup: `<C-s>` submits, `<Esc>` or `q` cancels, `<C-p>`/`<C-n>` walk through your past comment texts and back to the draft. `<C-f>` inserts a reference to another file: the default picker lists the repository's tracked and untracked files and inserts `@path` plus a trailing space at the cursor, highlighted with `ReviewerReference` (linked to `Identifier`). Set `reference = function(cb)` to use your own picker; call `cb("path")` or `cb(nil)`, or set `reference = false` to disable the action. The default `vim.ui.select` list is fine for a small repo; on a large one, point `reference` at your picker.
 
 Comment text is remembered per repository, newest first, so a previous comment can be reused in a later review or on another branch. By default the last 50 texts are kept for 30 days; `history.max_entries` and `history.ttl` change both limits. The history survives sending and closing a review.
 

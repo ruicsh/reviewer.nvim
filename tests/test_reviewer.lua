@@ -913,6 +913,86 @@ local function main()
   popup_keys("<Esc>")
   popup.setup({})
 
+  -- The reference key inserts a file path from the configured picker, so a
+  -- comment can point at another file without typing the path.
+  -- Opening a popup fires the deferred BufEnter attach check; the lifecycle
+  -- mock below points at a fake root, so hide it while these popups run and
+  -- keep the store keyed to the real test repo.
+  local lifecycle_mock = package.loaded["codediff.ui.lifecycle"]
+  package.loaded["codediff.ui.lifecycle"] = nil
+  local reference = require("reviewer.reference")
+
+  reference.setup(function(cb)
+    cb("src/x.lua")
+  end)
+  popup.open(nil, function() end, {})
+  local ref_buf = vim.api.nvim_get_current_buf()
+  vim.api.nvim_buf_set_lines(ref_buf, 0, -1, false, { "see []" })
+  vim.api.nvim_win_set_cursor(0, { 1, 5 })
+  popup_keys("<C-f>")
+  vim.wait(200, function()
+    return table.concat(vim.api.nvim_buf_get_lines(ref_buf, 0, -1, false), "\n") == "see [@src/x.lua ]"
+  end, 10)
+  eq(
+    table.concat(vim.api.nvim_buf_get_lines(ref_buf, 0, -1, false), "\n"),
+    "see [@src/x.lua ]",
+    "the reference lands at the cursor with a trailing space"
+  )
+  eq(vim.api.nvim_win_get_cursor(0)[2], 5 + #"@src/x.lua ", "the cursor follows the inserted reference")
+
+  -- The inserted span carries the reference highlight, so it reads as a
+  -- reference and not as ordinary text.
+  local highlighted
+  for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(ref_buf, -1, 0, -1, { details = true })) do
+    if mark[4].hl_group == "ReviewerReference" then
+      highlighted = mark
+    end
+  end
+  assert(highlighted, "the inserted reference is highlighted")
+  eq(highlighted[3], 5, "the highlight starts at the inserted reference")
+  eq(highlighted[4].end_col, 5 + #"@src/x.lua", "the highlight covers the inserted reference")
+  popup_keys("<Esc>")
+
+  -- A picker that returns something other than a path inserts nothing.
+  reference.setup(function(cb)
+    cb({ file = "src/x.lua" })
+  end)
+  popup.open(nil, function() end, {})
+  local bad_buf = vim.api.nvim_get_current_buf()
+  vim.api.nvim_buf_set_lines(bad_buf, 0, -1, false, { "[]" })
+  vim.api.nvim_win_set_cursor(0, { 1, 1 })
+  popup_keys("<C-f>")
+  vim.wait(100)
+  eq(
+    table.concat(vim.api.nvim_buf_get_lines(bad_buf, 0, -1, false), "\n"),
+    "[]",
+    "a non-path reference is not inserted"
+  )
+  for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(bad_buf, -1, 0, -1, { details = true })) do
+    assert(mark[4].hl_group ~= "ReviewerReference", "a rejected reference is not highlighted")
+  end
+  popup_keys("<Esc>")
+
+  -- `reference = false` turns the action off without unbinding the key.
+  reference.setup(false)
+  popup.open(nil, function() end, {})
+  local off_buf = vim.api.nvim_get_current_buf()
+  vim.api.nvim_buf_set_lines(off_buf, 0, -1, false, { "[]" })
+  vim.api.nvim_win_set_cursor(0, { 1, 1 })
+  popup_keys("<C-f>")
+  vim.wait(100)
+  eq(table.concat(vim.api.nvim_buf_get_lines(off_buf, 0, -1, false), "\n"), "[]", "reference = false inserts nothing")
+  popup_keys("<Esc>")
+
+  reference.setup(nil)
+  popup.setup({ reference = false })
+  popup.open(nil, function() end, {})
+  local no_ref_buf = vim.api.nvim_get_current_buf()
+  eq(popup_has_map(no_ref_buf, "<C-f>"), false, "reference = false disables the key")
+  popup_keys("<Esc>")
+  popup.setup({})
+  package.loaded["codediff.ui.lifecycle"] = lifecycle_mock
+
   package.loaded["codediff.core.virtual_file"] = nil
   package.preload["codediff.core.virtual_file"] = nil
   package.loaded["codediff.ui.lifecycle"] = nil

@@ -1,16 +1,22 @@
+local reference = require("reviewer.reference")
+
 local M = {}
+
+---Extmarks that keep the `ReviewerReference` highlight on inserted references.
+local reference_ns = vim.api.nvim_create_namespace("reviewer.reference")
 
 local defaults = {
   prev_history = "<C-p>",
   next_history = "<C-n>",
+  reference = "<C-f>",
 }
 
----@type { prev_history: string|false, next_history: string|false }
+---@type { prev_history: string|false, next_history: string|false, reference: string|false }
 local config = vim.deepcopy(defaults)
 
 ---Override the popup keys. Omitted keys keep their default; `false` or an empty
----string disables that direction.
----@param opts? { prev_history?: string|false, next_history?: string|false }
+---string disables that action.
+---@param opts? { prev_history?: string|false, next_history?: string|false, reference?: string|false }
 function M.setup(opts)
   config = vim.deepcopy(defaults)
   if opts then
@@ -68,7 +74,71 @@ function M.open(initial_text, callback, history)
   local draft ---@type string|nil
 
   local function set_text(text)
+    vim.api.nvim_buf_clear_namespace(buf, reference_ns, 0, -1)
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(text, "\n"))
+  end
+
+  ---Return to the popup and insert mode at `cursor`. `startinsert` is applied
+  ---on the next main-loop pass, and only then does insert mode accept `col ==
+  ---len`; setting the cursor first would clamp an end-of-line position to the
+  ---last character, which is exactly the off-by-one this avoids. The popup may
+  ---have been closed while a picker was open; then there is nothing to return to.
+  ---@param cursor? number[] 1-based row, 0-based col of the insertion point
+  local function resume_insert(cursor)
+    if not vim.api.nvim_win_is_valid(win) then
+      return
+    end
+    vim.api.nvim_set_current_win(win)
+    vim.cmd("startinsert")
+    if cursor then
+      vim.schedule(function()
+        if vim.api.nvim_win_is_valid(win) then
+          vim.api.nvim_win_set_cursor(win, cursor)
+        end
+      end)
+    end
+  end
+
+  ---Insert `text` at `cursor`, staying in insert mode. `hl_len` is the prefix
+  ---that gets the reference highlight, so a trailing space stays unhighlighted.
+  ---Only single-line references are produced, so the line model is enough.
+  ---@param text string
+  ---@param cursor number[] 1-based row, 0-based col of the insertion point
+  ---@param hl_len? number defaults to the whole text
+  local function insert_text(text, cursor, hl_len)
+    if not (vim.api.nvim_win_is_valid(win) and vim.api.nvim_buf_is_valid(buf)) then
+      return
+    end
+    local row, col = cursor[1], cursor[2]
+    local line = vim.api.nvim_buf_get_lines(buf, row - 1, row, false)[1] or ""
+    vim.api.nvim_buf_set_lines(buf, row - 1, row, false, { line:sub(1, col) .. text .. line:sub(col + 1) })
+    vim.api.nvim_buf_set_extmark(buf, reference_ns, row - 1, col, {
+      end_col = col + (hl_len or #text),
+      hl_group = "ReviewerReference",
+    })
+    resume_insert({ row, col + #text })
+  end
+
+  ---Open the reference picker. `<C-f>` is `i_CTRL-F` in insert mode and a picker
+  ---needs the cmdline, so leave insert mode first. The cursor is read before
+  ---that: `stopinsert` moves it onto the character before the insertion point,
+  ---which would place both the reference and the cursor one column early. The
+  ---callback can arrive after the picker closes, hence the schedule.
+  local function insert_reference()
+    local cursor = vim.api.nvim_win_get_cursor(win)
+    vim.cmd("stopinsert")
+    vim.schedule(function()
+      reference.pick(function(ref)
+        vim.schedule(function()
+          if ref then
+            local token = "@" .. ref
+            insert_text(token .. " ", cursor, #token)
+          else
+            resume_insert(cursor)
+          end
+        end)
+      end)
+    end)
   end
 
   ---One step through the history: +1 is older, -1 moves back toward the draft.
@@ -145,6 +215,7 @@ function M.open(initial_text, callback, history)
   map("next_history", function()
     step(-1)
   end, "Newer comment")
+  map("reference", insert_reference, "Insert a file reference")
   vim.keymap.set({ "i", "n" }, "<C-s>", submit, { buffer = buf, noremap = true })
   vim.keymap.set("n", "<CR>", submit, { buffer = buf, noremap = true })
   vim.keymap.set("n", "<Esc>", cancel, { buffer = buf, noremap = true })
