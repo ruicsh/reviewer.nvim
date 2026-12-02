@@ -72,19 +72,31 @@ function M.open(initial_text, callback, history)
   end
 
   ---One step through the history: +1 is older, -1 moves back toward the draft.
+  ---An entry equal to the text already in the buffer is skipped: when the popup
+  ---opens on an existing comment, that comment is the draft, and landing on it
+  ---first would make the key look broken and hide the rest of the list.
   local function step(delta)
     if #history == 0 then
       return
     end
+    local current = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
     if index == 0 and delta > 0 then
-      draft = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+      draft = current
     end
-    local target = math.max(0, math.min(#history, index + delta))
-    if target == index then
-      return
+    local target = index
+    while true do
+      local next_index = math.max(0, math.min(#history, target + delta))
+      if next_index == target then
+        return -- end of the history
+      end
+      target = next_index
+      local shown = target == 0 and (draft or "") or history[target]
+      if shown ~= current then
+        break
+      end
     end
     index = target
-    set_text(index == 0 and (draft or "") or history[index])
+    set_text(target == 0 and (draft or "") or history[target])
     vim.cmd("startinsert!")
   end
 

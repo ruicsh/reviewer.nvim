@@ -850,6 +850,44 @@ local function main()
   popup_keys("<Esc>")
   eq(popup_result, "cancelled", "cancelling the popup does not submit the draft")
 
+  -- Editing a comment opens the popup on its text. That text is the draft, not
+  -- a past one, so <C-p> must not land on it first and hide the rest of the
+  -- history until a second press.
+  popup.open("newest", function() end, { "newest", "older" })
+  local edit_buf = vim.api.nvim_get_current_buf()
+  popup_keys("<C-p>")
+  eq(
+    table.concat(vim.api.nvim_buf_get_lines(edit_buf, 0, -1, false), "\n"),
+    "older",
+    "editing the newest comment walks straight to the previous one"
+  )
+  popup_keys("<C-n>")
+  eq(
+    table.concat(vim.api.nvim_buf_get_lines(edit_buf, 0, -1, false), "\n"),
+    "newest",
+    "walking forward offers the edited text again"
+  )
+  popup_keys("<Esc>")
+
+  -- A draft typed before the first <C-p> is not skipped: the comment text the
+  -- popup opened on is still a real history entry.
+  popup.open("newest", function() end, { "newest", "older" })
+  local redraft_buf = vim.api.nvim_get_current_buf()
+  vim.api.nvim_buf_set_lines(redraft_buf, 0, -1, false, { "my edit" })
+  popup_keys("<C-p>")
+  eq(
+    table.concat(vim.api.nvim_buf_get_lines(redraft_buf, 0, -1, false), "\n"),
+    "newest",
+    "the entry is skipped only while it is still the draft"
+  )
+  popup_keys("<C-n>")
+  eq(
+    table.concat(vim.api.nvim_buf_get_lines(redraft_buf, 0, -1, false), "\n"),
+    "my edit",
+    "the typed draft is restored"
+  )
+  popup_keys("<Esc>")
+
   -- The popup history keys come from `keys`, so a user can change or disable
   -- them without touching the review-buffer keys.
   local function popup_has_map(bufnr, lhs)
