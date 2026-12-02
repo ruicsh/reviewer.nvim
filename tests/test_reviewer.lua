@@ -224,6 +224,66 @@ local function main()
   eq(box_found, true, "comment box under the last line")
   eq(highlight_found, true, "range highlight covers the selected lines")
 
+  -- Long comments wrap to the pane instead of running off it, and a token
+  -- wider than the box is split rather than overflowing.
+  local wrap_buf = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_lines(wrap_buf, 0, -1, false, { "target" })
+  local wrap_previous = vim.api.nvim_win_get_buf(0)
+  vim.api.nvim_win_set_buf(0, wrap_buf)
+  local long_text = string.rep("alpha beta ", 20) .. string.rep("x", 120)
+  local wrapped = store.add("src/wrap.lua", 1, long_text, "new")
+  marks.render_for_buffer(wrap_buf, "new", "src/wrap.lua")
+  local box_lines = {}
+  for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(wrap_buf, ns, 0, -1, { details = true })) do
+    if mark[2] == 0 and mark[4].virt_lines then
+      for _, line in ipairs(mark[4].virt_lines) do
+        table.insert(box_lines, line[1][1])
+      end
+    end
+  end
+  assert(#box_lines > 2, "a long comment wraps into more than one line")
+  for _, line in ipairs(box_lines) do
+    assert(vim.fn.strdisplaywidth(line) <= vim.fn.winwidth(0), "a wrapped line fits the pane")
+  end
+  local content = {}
+  for i = 2, #box_lines - 1 do
+    table.insert(content, (box_lines[i]:gsub("^│ ", ""):gsub(" +│$", ""):gsub("%s+$", "")))
+  end
+  local function squash(text)
+    return (text:gsub("%s+", ""))
+  end
+  eq(squash(table.concat(content, " ")), squash(long_text), "wrapping keeps every character")
+  store.delete(wrapped.id)
+  vim.api.nvim_win_set_buf(0, wrap_previous)
+
+  -- A comment box follows the narrowest window in the session's tab. Another
+  -- tab showing the same file full width must not widen the box drawn in the
+  -- diff pane, or it clips.
+  local width_buf = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_lines(width_buf, 0, -1, false, { "target" })
+  local width_comment = store.add("src/width.lua", 1, string.rep("word ", 40), "new")
+  local previous_buf = vim.api.nvim_win_get_buf(0)
+  vim.api.nvim_win_set_buf(0, width_buf)
+  vim.cmd("tabnew")
+  vim.cmd("vsplit")
+  local narrow = vim.api.nvim_get_current_win()
+  vim.api.nvim_win_set_width(narrow, 30)
+  vim.api.nvim_win_set_buf(narrow, width_buf)
+  marks.render_for_buffer(width_buf, "new", "src/width.lua")
+  local widest = 0
+  for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(width_buf, ns, 0, -1, { details = true })) do
+    if mark[2] == 0 and mark[4].virt_lines then
+      for _, line in ipairs(mark[4].virt_lines) do
+        widest = math.max(widest, vim.fn.strdisplaywidth(line[1][1]))
+      end
+    end
+  end
+  assert(widest > 0, "the width comment is drawn")
+  assert(widest <= 30, string.format("box fits the narrow pane (drew %d columns)", widest))
+  store.delete(width_comment.id)
+  vim.cmd("tabclose")
+  vim.api.nvim_win_set_buf(0, previous_buf)
+
   -- Scoped comments: the same file line staged and unstaged are two different
   -- comments, and the location names the scope.
   local staged = store.add("src/a.lua", 50, "staged note", "new", nil, "staged")

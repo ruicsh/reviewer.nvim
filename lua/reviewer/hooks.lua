@@ -313,7 +313,7 @@ function M.on_session_created(tabpage)
       pcall(vim.api.nvim_del_augroup_by_id, buf_augroup)
     end
     buf_augroup = vim.api.nvim_create_augroup("reviewer_buf_marks", { clear = true })
-    vim.api.nvim_create_autocmd("BufEnter", {
+    vim.api.nvim_create_autocmd({ "BufEnter", "BufWinEnter" }, {
       group = buf_augroup,
       callback = function()
         if vim.api.nvim_get_current_tabpage() ~= current_tabpage then

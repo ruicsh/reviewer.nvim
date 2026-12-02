@@ -4,10 +4,128 @@ local store = require("reviewer.store")
 
 local ns_id = vim.api.nvim_create_namespace("reviewer")
 
+---Split a word wider than the box on character boundaries so a long token
+---cannot overflow the line.
+---@param word string
+---@param width number
+---@return string[]
+local function split_word(word, width)
+  local pieces, piece, piece_width = {}, "", 0
+  for _, char in ipairs(vim.fn.split(word, "\\zs")) do
+    local char_width = vim.fn.strdisplaywidth(char)
+    if piece ~= "" and piece_width + char_width > width then
+      table.insert(pieces, piece)
+      piece, piece_width = "", 0
+    end
+    piece = piece .. char
+    piece_width = piece_width + char_width
+  end
+  if piece ~= "" then
+    table.insert(pieces, piece)
+  end
+  return pieces
+end
+
+---Wrap comment text to `width` display cells, keeping explicit newlines and
+---indentation.
 ---@param text string
+---@param width number
+---@return string[]
+local function wrap(text, width)
+  local out = {}
+  for _, line in ipairs(vim.split(text, "\n", { plain = true })) do
+    if vim.fn.strdisplaywidth(line) <= width then
+      table.insert(out, line)
+    else
+      local indent = line:match("^%s*") or ""
+      if vim.fn.strdisplaywidth(indent) >= width then
+        indent = ""
+      end
+      local available = width - vim.fn.strdisplaywidth(indent)
+      local current, current_width = "", 0
+
+      local function flush()
+        if current ~= "" then
+          table.insert(out, indent .. current)
+          current, current_width = "", 0
+        end
+      end
+
+      for word in line:gmatch("%S+") do
+        local word_width = vim.fn.strdisplaywidth(word)
+        if word_width > available then
+          flush()
+          local pieces = split_word(word, available)
+          for i = 1, #pieces - 1 do
+            table.insert(out, indent .. pieces[i])
+          end
+          current = pieces[#pieces]
+          current_width = vim.fn.strdisplaywidth(current)
+        elseif current_width == 0 then
+          current, current_width = word, word_width
+        elseif current_width + 1 + word_width <= available then
+          current = current .. " " .. word
+          current_width = current_width + 1 + word_width
+        else
+          flush()
+          current, current_width = word, word_width
+        end
+      end
+      flush()
+    end
+  end
+  return out
+end
+
+---Columns the comment's own sign will add to an `auto` sign column. When the
+---buffer already shows other signs the column is open and `textoff` counts it.
+---@param bufnr number
+---@param win number
+---@param textoff number
+---@return number
+local function sign_reserve(bufnr, win, textoff)
+  if vim.api.nvim_get_option_value("signcolumn", { win = win }) ~= "auto" then
+    return 0
+  end
+  local numbered = vim.api.nvim_get_option_value("number", { win = win })
+    or vim.api.nvim_get_option_value("relativenumber", { win = win })
+  local number_width = 0
+  if numbered then
+    -- The number column is at least 'numberwidth' and one wider than the line
+    -- count once the digits pass it.
+    local digits = #tostring(math.max(vim.api.nvim_buf_line_count(bufnr), 1))
+    number_width = math.max(vim.api.nvim_get_option_value("numberwidth", { win = win }), digits + 1)
+  end
+  local foldcolumn = vim.api.nvim_get_option_value("foldcolumn", { win = win })
+  local fold_width = type(foldcolumn) == "number" and foldcolumn or 0
+  return textoff > number_width + fold_width and 0 or 2
+end
+
+---Content width of the box: the narrowest window in the current tab that shows
+---the buffer, less the border and the columns the virtual lines stay clear of.
+---Scoping to the tab matters because the same file is often open full width in
+---another tab; a resize is caught by the autocmd in `setup`.
+---@param bufnr number
+---@return number
+local function text_width(bufnr)
+  local width
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if vim.api.nvim_win_get_buf(win) == bufnr then
+      local info = vim.fn.getwininfo(win)[1]
+      if info then
+        local available = info.width - info.textoff - sign_reserve(bufnr, win, info.textoff) - 4
+        width = width and math.min(width, available) or available
+      end
+    end
+  end
+  return math.max(20, width or (vim.o.columns - 16))
+end
+
+---@param text string
+---@param width number content width in display cells
 ---@return table[] virt_lines
-local function build_box(text)
-  local lines = vim.split(text, "\n")
+local function build_box(text, content_width)
+  local lines = wrap(text, content_width)
   local width = 0
   for _, line in ipairs(lines) do
     width = math.max(width, vim.fn.strdisplaywidth(line))
@@ -35,9 +153,10 @@ function M.render_for_buffer(bufnr, side, file, scope)
 
   vim.api.nvim_buf_clear_namespace(bufnr, ns_id, 0, -1)
 
+  local width = text_width(bufnr)
   local line_count = vim.api.nvim_buf_line_count(bufnr)
   for _, comment in ipairs(store.get_for_file(file, side, scope)) do
-    local virt_lines = build_box(comment.text)
+    local virt_lines = build_box(comment.text, width)
 
     if comment.line == 0 then
       pcall(vim.api.nvim_buf_set_extmark, bufnr, ns_id, 0, 0, {
@@ -128,14 +247,17 @@ function M.render_fugitive(bufnr, lines, runs, hidden)
   end
 
   local signed = {}
+  local width = text_width(bufnr)
   for _, run in ipairs(runs) do
-    local virt_lines = build_box(run.comment.text)
+    local virt_lines = build_box(run.comment.text, width)
     -- A file comment and collapsed line comments both land on the entry row, so
     -- carry the hidden count below the box instead of losing it to the visible
     -- sign (two signs cannot share a row).
     local hidden_here = hidden[run.row]
     if hidden_here then
-      table.insert(virt_lines, { { string.format("  (%d in a collapsed hunk)", hidden_here), "ReviewerComment" } })
+      for _, line in ipairs(wrap(string.format("  (%d in a collapsed hunk)", hidden_here), width)) do
+        table.insert(virt_lines, { { line, "ReviewerComment" } })
+      end
     end
     if run.last_row > run.row then
       -- Highlight the covered rows, box under the last one, as codediff does.

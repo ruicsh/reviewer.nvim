@@ -10,6 +10,9 @@ local reference = require("reviewer.reference")
 local notify = require("reviewer.notify")
 
 local initialized = false
+---Pending redraw after a window resize, coalescing the burst of events a drag
+---emits.
+local resize_timer
 
 ---Attach reviewer to codediff sessions and fugitive status buffers.
 ---@param opts? { sidekick?: { tool?: string }, keys?: ReviewerKeys, history?: { max_entries?: number|false, ttl?: number|false|string }, reference?: fun(cb: fun(file: string|nil))|false, silent?: boolean } `sidekick.tool` is the sidekick tool that receives sent comments; nil keeps sidekick's current tool. `keys` overrides the buffer-local keymaps. `history` sets how many past comment texts the popup keeps and for how long. `reference` replaces the `vim.ui.select` file picker used by the popup's reference key; it calls `cb` with a repository-relative file path, or nil when cancelled. Set it to `false` to turn the action off. `silent` mutes info and warning messages; errors still show.
@@ -86,6 +89,53 @@ function M.setup(opts)
     group = augroup,
     callback = function()
       hooks.on_session_closed()
+    end,
+  })
+
+  -- A comment box fixes its line breaks when it is drawn, so a pane that gets
+  -- narrower (terminal resize, split, explorer toggled) must redraw to re-wrap.
+  vim.api.nvim_create_autocmd({ "WinResized", "VimResized" }, {
+    group = augroup,
+    callback = function()
+      if resize_timer then
+        resize_timer:stop()
+        resize_timer:close()
+      end
+      resize_timer = vim.defer_fn(function()
+        resize_timer = nil
+        -- Only the session's own tab knows the pane widths; redrawing from
+        -- another tab would wrap a shared file to that window instead.
+        local ok, lifecycle = pcall(require, "codediff.ui.lifecycle")
+        if ok and lifecycle.get_session(vim.api.nvim_get_current_tabpage()) then
+          marks.refresh(hooks.current_scope())
+        end
+        local ok_fugitive, fugitive = pcall(require, "reviewer.sources.fugitive")
+        if not ok_fugitive then
+          return
+        end
+        -- Only status buffers visible in this tab: a background one would be
+        -- wrapped to this tab's width and then corrected on BufWinEnter.
+        local seen = {}
+        for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+          local bufnr = vim.api.nvim_win_get_buf(win)
+          if not seen[bufnr] and fugitive.matches(bufnr) then
+            seen[bufnr] = true
+            fugitive.refresh(bufnr)
+          end
+        end
+      end, 50)
+    end,
+  })
+
+  -- A status buffer re-wrapped while it sat in another tab needs its own pane
+  -- width again when it is shown.
+  vim.api.nvim_create_autocmd("BufWinEnter", {
+    group = augroup,
+    callback = function(ev)
+      local ok, fugitive = pcall(require, "reviewer.sources.fugitive")
+      if ok and fugitive.matches(ev.buf) then
+        fugitive.refresh(ev.buf)
+      end
     end,
   })
 
