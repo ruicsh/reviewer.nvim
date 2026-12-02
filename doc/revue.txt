@@ -62,6 +62,10 @@ sidekick.nvim is optional and loaded on demand: it is only required when
 sending comments. The `optional = true` entries let lazy.nvim load a plugin
 when it is used without force-loading it at startup.
 
+Releases are tagged `vX.Y.Z` and follow semantic versioning. Pin a compatible
+range (`version = "^0.1.0"`) or an exact tag (`tag = "v0.1.0"`) instead of
+tracking main.
+
 Options: >lua
   opts = {
     sidekick = {
