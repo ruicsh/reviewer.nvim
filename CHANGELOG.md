@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.0](https://github.com/ruicsh/revoir.nvim/compare/v2.0.0...v2.1.0) (2026-12-02)
+
+
+### Features
+
+* **popup:** dim the code behind the comment popup ([4205b88](https://github.com/ruicsh/revoir.nvim/commit/4205b888b342803eea116db1307958f9f12c58cb))
+
 ## [2.0.0](https://github.com/ruicsh/revoir.nvim/compare/v1.0.0...v2.0.0) (2026-12-02)
 
 
