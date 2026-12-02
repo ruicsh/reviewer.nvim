@@ -35,6 +35,16 @@ local function comment_at_cursor()
   return comment
 end
 
+---Suffix pointing at the key that edits an existing comment, empty when the
+---user disabled that key: there is no key to point at. Resolved lazily because
+---keymaps requires this module.
+---@param action string config field
+---@return string
+local function edit_hint(action)
+  local lhs = require("reviewer.keymaps").get(action)
+  return lhs and ("; edit it with " .. lhs) or ""
+end
+
 function M.add_at_cursor()
   local source = sources.resolve()
   local bufnr = vim.api.nvim_get_current_buf()
@@ -45,11 +55,11 @@ function M.add_at_cursor()
   end
 
   if pos.line > 0 and store.get_at_line(pos.file, pos.line, pos.side, pos.scope) then
-    notify("Comment already exists at this line", vim.log.levels.WARN)
+    notify("Comment already exists at this line" .. edit_hint("edit_comment"), vim.log.levels.WARN)
     return
   end
   if pos.at_file_anchor and store.get_file_comment(pos.file, pos.scope) then
-    notify("File comment already exists; use the file comment key to edit it", vim.log.levels.WARN)
+    notify("File comment already exists" .. edit_hint("file_comment"), vim.log.levels.WARN)
     return
   end
 

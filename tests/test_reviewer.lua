@@ -646,6 +646,33 @@ local function main()
 
   -- Visual range is normalized whichever way the selection was made.
   local comments = require("reviewer.comments")
+
+  -- The "already exists" warnings name the configured edit key, and stay quiet
+  -- about it when the user disabled that key: never advertise a dead binding.
+  local position = require("reviewer.position")
+  local orig_position_get = position.get
+  local existing = store.add("hint.lua", 4, "keep")
+  position.get = function()
+    return { file = "hint.lua", line = 4, side = "new", scope = nil }
+  end
+  local warnings = {}
+  local prior_notify = vim.notify
+  vim.notify = function(msg)
+    table.insert(warnings, msg)
+  end
+  keymaps.setup({ edit_comment = "gE" })
+  comments.add_at_cursor()
+  eq(#warnings, 1, "adding on an existing comment warns")
+  assert(warnings[1]:find("gE", 1, true), "the warning names the configured edit key")
+  keymaps.setup({ edit_comment = "" })
+  comments.add_at_cursor()
+  eq(#warnings, 2, "a disabled edit key still warns")
+  assert(not warnings[2]:find("edit it with", 1, true), "a disabled edit key is not advertised")
+  vim.notify = prior_notify
+  position.get = orig_position_get
+  store.delete(existing.id)
+  keymaps.setup({})
+
   vim.fn.setpos("'<", { 0, 12, 1, 0 })
   vim.fn.setpos("'>", { 0, 8, 1, 0 })
   local range_start, range_end = comments._visual_range()

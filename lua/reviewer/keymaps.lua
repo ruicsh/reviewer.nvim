@@ -62,6 +62,18 @@ function M.setup(opts)
   config = vim.tbl_extend("force", vim.deepcopy(defaults), opts or {})
 end
 
+---The configured lhs for an action, or nil when the user disabled it. Callers
+---use this to name the real key in a message instead of a hard-coded one.
+---@param name string config field
+---@return string|nil
+function M.get(name)
+  local lhs = config[name]
+  if not lhs or lhs == "" then
+    return nil
+  end
+  return lhs
+end
+
 ---@param bufnr number
 local function set_buffer_keymaps(bufnr)
   clear_buffer(bufnr)
