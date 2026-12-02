@@ -22,13 +22,18 @@ local M = {}
 ---@field refresh fun(bufnr: number)
 ---@field row? fun(comment: RevueComment): number|nil buffer row showing a comment
 ---@field jump fun(comment: RevueComment): boolean returns true when handled
----@field repo_root? fun(): string|nil
+---@field repo_root? fun(bufnr?: number): string|nil
+---@field note_surface? boolean the buffer is an ordinary file, so `:Revue note`
+---  adds or edits a line note instead of the diff add key
 
 ---Order matters only when two sources could claim the same buffer. `codediff`
 ---is tab-scoped and `fugitive` is filetype-scoped, so they cannot overlap.
+---`buffer` is last: any normal file in the repository is a note surface, but a
+---diff pane or a status buffer must resolve to its own source first.
 local modules = {
   "revue.sources.fugitive",
   "revue.sources.codediff",
+  "revue.sources.buffer",
 }
 
 ---@type RevueSource[]|nil

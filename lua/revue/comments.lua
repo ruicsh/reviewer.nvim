@@ -72,6 +72,56 @@ function M.add_at_cursor()
   end, store.history())
 end
 
+---Add a note on the cursor line, or edit the note already there. The command
+---entry point for files outside a diff: a normal buffer has no review keys, so
+---`:Revue note` is how a helper elsewhere gets a comment. In a diff or a
+---status buffer it is the same action as the add key.
+function M.note()
+  local source = sources.resolve()
+  if not source then
+    notify("Open a file in the repository first", vim.log.levels.WARN)
+    return
+  end
+  if not source.note_surface then
+    M.add_at_cursor()
+    return
+  end
+
+  local bufnr = vim.api.nvim_get_current_buf()
+  local root = source.repo_root and source.repo_root(bufnr)
+  if root then
+    -- The command can run before the buffer's attach: key the store to this
+    -- file's repository so the note is not written to the cwd's one.
+    store.set_repo(root)
+    store.load()
+  end
+  local pos = position.get()
+  if not pos or pos.line < 1 then
+    notify("Could not determine cursor position", vim.log.levels.WARN)
+    return
+  end
+
+  local existing = store.get_at_line(pos.file, pos.line, pos.side, pos.scope)
+  if existing then
+    popup.open(existing.text, function(text)
+      if text then
+        store.update(existing.id, text)
+        refresh_marks(source, bufnr)
+        notify("Note updated", vim.log.levels.INFO)
+      end
+    end, store.history())
+    return
+  end
+
+  popup.open(nil, function(text)
+    if text then
+      store.add(pos.file, pos.line, text, pos.side, nil, pos.scope)
+      refresh_marks(source, bufnr)
+      notify("Note added", vim.log.levels.INFO)
+    end
+  end, store.history())
+end
+
 ---First and last line of the visual selection. A Lua mapping in visual mode
 ---runs before `'<`/`'>` are set, so read the selection marks instead.
 ---@return number|nil start_line

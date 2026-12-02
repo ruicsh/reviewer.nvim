@@ -1168,6 +1168,105 @@ local function main()
   assert(payload:find("commit file note", 1, true), "scoped file comment text is sent")
   eq(store.count(), 0, "a successful send clears the comments")
 
+  -- A note outside a diff: any file in the repository is a note surface. The
+  -- command records it on the cursor line, a write carries its line along with
+  -- the text, and the send payload treats it like any other comment.
+  local note_path = repo .. "/note.lua"
+  vim.fn.writefile({ "one", "two", "three" }, note_path)
+  vim.cmd("edit " .. vim.fn.fnameescape(note_path))
+  vim.wait(100)
+  vim.api.nvim_win_set_cursor(0, { 2, 0 })
+
+  local buffer_source = require("revue.sources.buffer")
+  eq(buffer_source.matches(0), true, "a normal file in the repo is a note surface")
+  local note_position = buffer_source.position(0)
+  eq(note_position.file, "note.lua", "note path is repository-relative")
+  eq(note_position.line, 2, "note line is the cursor line")
+  eq(note_position.scope, nil, "a note is a working-tree comment")
+  eq(buffer_source.matches(vim.api.nvim_create_buf(false, true)), false, "a scratch buffer is not a note surface")
+
+  local outside_path = vim.fn.tempname() .. ".lua"
+  vim.fn.writefile({ "x" }, outside_path)
+  local outside_buf = vim.fn.bufadd(outside_path)
+  vim.fn.bufload(outside_buf)
+  eq(buffer_source.matches(outside_buf), false, "a file outside the repo is not a note surface")
+  vim.api.nvim_buf_delete(outside_buf, { force = true })
+
+  local note_popup = popup.open
+  popup.open = function(_, callback)
+    callback("this helper is wrong")
+  end
+  vim.cmd("Revue note")
+  popup.open = note_popup
+  vim.wait(100)
+
+  local note = store.get_at_line("note.lua", 2, "new")
+  assert(note, "the command adds a note at the cursor line")
+  eq(note.text, "this helper is wrong", "note text")
+  eq(location.format(note), "note.lua:2", "note location")
+  assert(send.generate_markdown():find("note.lua:2", 1, true), "a note is exported in the send payload")
+
+  local note_marked = false
+  for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(0, ns, 0, -1, { details = true })) do
+    if mark[2] == 1 and mark[4].sign_text then
+      note_marked = true
+    end
+  end
+  eq(note_marked, true, "a note draws its mark in a normal buffer")
+
+  -- A line inserted above the note is not a new line number until the write.
+  vim.api.nvim_buf_set_lines(0, 0, 0, false, { "-- header" })
+  eq(store.get_at_line("note.lua", 2, "new").text, "this helper is wrong", "the stored line holds until the write")
+  vim.cmd.write()
+  eq(store.get_at_line("note.lua", 3, "new").text, "this helper is wrong", "a write moves the note with its line")
+  eq(store.get_at_line("note.lua", 2, "new"), nil, "the old line no longer holds the note")
+  assert(send.generate_markdown():find("note.lua:3", 1, true), "the moved note is exported at its new line")
+
+  -- Running the command on an existing note edits it instead of refusing it:
+  -- a normal buffer has no add/edit keys.
+  popup.open = function(initial_text, callback)
+    eq(initial_text, "this helper is wrong", "the command reopens the note under the cursor")
+    callback("still wrong")
+  end
+  vim.cmd("Revue note")
+  popup.open = note_popup
+  eq(store.get_at_line("note.lua", 3, "new").text, "still wrong", "the command updates an existing note")
+
+  -- A range keeps its span when its anchor moves.
+  local span = store.add("span.lua", 10, "range note", "new", 12)
+  store.update_lines({ [span.id] = 14 })
+  eq(span.line, 14, "an updated line moves the range start")
+  eq(span.end_line, 16, "an updated line keeps the range length")
+  store.delete(span.id)
+
+  -- Both ends of a range are anchored, so an insert inside it grows the range
+  -- instead of only moving its first line.
+  local range_comment = store.add("note.lua", 2, "spans the file", "new", 4)
+  buffer_source.refresh(vim.api.nvim_get_current_buf())
+  vim.api.nvim_buf_set_lines(0, 2, 2, false, { "inserted" })
+  buffer_source.sync(vim.api.nvim_get_current_buf())
+  eq(range_comment.line, 2, "a range start follows an insert below it")
+  eq(range_comment.end_line, 5, "a range end follows an insert inside it")
+  store.delete(range_comment.id)
+
+  -- Opening a file in another repository must not clear a review in flight.
+  local other_repo = vim.fn.tempname()
+  vim.fn.mkdir(other_repo, "p")
+  vim.fn.system({ "git", "-C", other_repo, "init", "-q" })
+  assert(vim.v.shell_error == 0, "second repo init")
+  vim.fn.writefile({ "other" }, other_repo .. "/other.lua")
+  local second_buf = vim.fn.bufadd(other_repo .. "/other.lua")
+  vim.fn.bufload(second_buf)
+  local review_root = store.root()
+  require("revue")._attach_buffer(second_buf)
+  eq(store.root(), review_root, "another repository's file keeps the in-flight review")
+  eq(store.count(), 1, "the in-flight review keeps its comments")
+  vim.api.nvim_buf_delete(second_buf, { force = true })
+  vim.fn.delete(other_repo, "rf")
+
+  store.delete(note.id)
+  vim.cmd("bwipeout!")
+
   -- Opening an explorer session leaves the cursor in the file list; revue
   -- only moves into the diff pane when no panel owns the focus.
   local pane = vim.api.nvim_get_current_win()

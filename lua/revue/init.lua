@@ -139,6 +139,17 @@ function M.setup(opts)
     end,
   })
 
+  -- Any normal file in the repository is a note surface: `:Revue note` records a
+  -- comment on its cursor line, and a buffer that already has notes draws them.
+  vim.api.nvim_create_autocmd({ "BufReadPost", "BufNewFile", "BufWinEnter" }, {
+    group = augroup,
+    callback = function(ev)
+      vim.schedule(function()
+        M._attach_buffer(ev.buf)
+      end)
+    end,
+  })
+
   -- fugitive's status buffer (`:Git`) is a review surface of its own: it lists
   -- the changed files and expands their real diff in place.
   vim.api.nvim_create_autocmd("FileType", {
@@ -164,6 +175,22 @@ function M.setup(opts)
     end,
   })
 
+  vim.api.nvim_create_user_command("Revue", function(args)
+    if args.fargs[1] == "note" then
+      require("revue.comments").note()
+      return
+    end
+    notify(string.format("Unknown :Revue subcommand %q; use :Revue note", args.fargs[1] or ""), vim.log.levels.WARN)
+  end, {
+    nargs = "+",
+    desc = "Add a review note at the cursor line",
+    complete = function(arglead)
+      return vim.tbl_filter(function(name)
+        return name:find("^" .. vim.pesc(arglead)) ~= nil
+      end, { "note" })
+    end,
+  })
+
   initialized = true
 end
 
@@ -181,6 +208,35 @@ function M._attach_fugitive(bufnr)
   store.load()
   fugitive.attach(bufnr)
   fugitive.refresh(bufnr)
+end
+
+---Attach note tracking to a normal file buffer and key the store to its repo.
+---@param bufnr number
+function M._attach_buffer(bufnr)
+  if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then
+    return
+  end
+  local ok, sources = pcall(require, "revue.sources")
+  if not ok then
+    return
+  end
+  local source = sources.resolve(bufnr)
+  if not source or not source.note_surface then
+    return
+  end
+  local root = source.repo_root(bufnr)
+  if not root then
+    return
+  end
+  -- Opening a file in another repository must not clear a review in flight.
+  -- When that review is sent or closed its comments are gone, and the next
+  -- visit attaches this buffer normally.
+  if store.count() > 0 and store.root() ~= root then
+    return
+  end
+  store.set_repo(root)
+  store.load()
+  source.attach(bufnr)
 end
 
 function M._check_session()

@@ -518,6 +518,44 @@ function M.get_at_line(file, line, side, scope)
   return nil
 end
 
+---Move comments to new line numbers. A normal-buffer anchor report is one
+---batch, so the store is written once. A range can report both ends; when only
+---the start is given its span is kept.
+---@param positions table<string, number|{ line: number, end_line?: number }>
+---@return boolean changed
+function M.update_lines(positions)
+  local changed = false
+  for _, list in pairs(M.comments) do
+    for _, comment in ipairs(list) do
+      local pos = positions[comment.id]
+      if pos ~= nil then
+        local line = type(pos) == "table" and pos.line or pos
+        local last = type(pos) == "table" and pos.end_line or nil
+        if type(line) ~= "number" then
+          line = nil
+        end
+        if line and line ~= comment.line then
+          local span = comment.end_line and (comment.end_line - comment.line) or 0
+          comment.line = line
+          if last and last > line then
+            comment.end_line = last
+          elseif span > 0 then
+            comment.end_line = line + span
+          end
+          changed = true
+        elseif last and last > comment.line and last ~= comment.end_line then
+          comment.end_line = last
+          changed = true
+        end
+      end
+    end
+  end
+  if changed then
+    persist()
+  end
+  return changed
+end
+
 ---@param id string
 ---@param text string
 ---@return boolean

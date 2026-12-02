@@ -1,4 +1,4 @@
-*revue.txt*  Branch-scoped review comments for diffs and git status
+*revue.txt*  Branch-scoped review comments for diffs, git status, and files
 
 ================================================================================
 CONTENTS                                                  *revue-contents*
@@ -16,11 +16,12 @@ CONTENTS                                                  *revue-contents*
 1. INTRODUCTION                                      *revue-introduction*
 
 revue.nvim is a stripped-down, branch-scoped review layer for
-codediff.nvim and vim-fugitive. Leave inline comments on a diff, then send
-them all to sidekick.nvim in one keystroke.
+codediff.nvim and vim-fugitive. Leave inline comments on a diff or note any
+file in the repository, then send them all to sidekick.nvim in one keystroke.
 
 Features:
 - Inline comments on diff lines, with a floating input popup
+- Notes on any line of any file in the repository (`:Revue note`)
 - Multi-line comments on a visual selection
 - File-level comments
 - Reuse a past comment text from the popup history
@@ -104,7 +105,7 @@ Options: >lua
 ================================================================================
 4. REVIEW SURFACES                                      *revue-surfaces*
 
-Two surfaces are supported, through a source per surface:
+Three surfaces are supported, through a source per surface:
 
 codediff diff (both layouts) ~
   Positions come from the codediff lifecycle: the window tells the side, the
@@ -129,6 +130,15 @@ fugitive `:Git` status buffer ~
   Staged, Unstaged, and Untracked are separate scopes: the same file line
   appears in two sections with different content, so a staged comment and an
   unstaged comment on the same line are two different comments.
+
+any file buffer (`:Revue note`) ~
+  `:Revue note` adds a note on the cursor line without opening a diff. A note
+  is a working-tree line comment, so it shares identity with a working-tree
+  diff comment on the same line. Its line is anchored with an extmark:
+  inserting or deleting lines above it moves the note, and |:write| records the
+  new line number. Running the command on a line that already has a note edits
+  it. Notes appear in |]n|, the comment list, and the send payload like any
+  other comment.
 
 A source only has to map a buffer to `{ file, line, side, scope }`; the store,
 the popup, the marks, and the send payload are shared. Forge review plugins
@@ -160,6 +170,10 @@ The diff buffers stay editable: no key the plugin sets shadows a normal Vim
 editing key, so you can fix the file in the codediff pane. In a fugitive status
 buffer `close_review` clears the comments and detaches the keys; it does not
 close the tab you opened it in.
+
+In an ordinary file buffer use `:Revue note`: it adds or edits a note on the
+cursor line. It is a command, not a keymap, so no normal-mode binding is added
+outside a review surface.
 
 The `add_comment` key also works in visual mode: select lines, then press it to
 comment on the whole range. Ranges are line-based, so a character-wise
@@ -211,7 +225,13 @@ slice of the repository the comment is about: the working tree (empty),
 codediff. Comments are isolated by content, not by surface: a staged line
 commented in a fugitive status buffer and the same index line commented in
 codediff are one comment, while a working-tree comment and a commit comment on
-the same file line are two.
+the same file line are two. A note from `:Revue note` is a working-tree
+comment, so it shares identity with a working-tree diff comment on that line.
+
+A note in an ordinary file buffer is anchored to its line with an extmark. Its
+stored line number follows inserts and deletes above it and is written on
+|:write|, so the payload names the line the note sits on, not the line it was
+typed on.
 
 Each comment also records the text of its first line and the short HEAD it was
 written at. Before sending, revue.nvim compares that text with the same
