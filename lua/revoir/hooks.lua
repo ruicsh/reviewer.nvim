@@ -210,6 +210,31 @@ function M.get_buffers()
   return lifecycle.get_buffers(current_tabpage)
 end
 
+---Buffers of the diff behind `win`: both panes when `win` is one of the
+---session's panes, otherwise only the window's buffer. The windows, not the
+---lifecycle's buffer ids, identify panes: its ids lag behind pane swaps.
+---@param win number
+---@return number[]
+function M.panes_for_window(win)
+  local buf = vim.api.nvim_win_get_buf(win)
+  local lifecycle = get_lifecycle()
+  if not (lifecycle and current_tabpage) or vim.api.nvim_win_get_tabpage(win) ~= current_tabpage then
+    return { buf }
+  end
+  local original_win, modified_win = lifecycle.get_windows(current_tabpage)
+  if win ~= original_win and win ~= modified_win then
+    return { buf }
+  end
+  local bufs = {}
+  if original_win and vim.api.nvim_win_is_valid(original_win) then
+    table.insert(bufs, vim.api.nvim_win_get_buf(original_win))
+  end
+  if modified_win and vim.api.nvim_win_is_valid(modified_win) then
+    table.insert(bufs, vim.api.nvim_win_get_buf(modified_win))
+  end
+  return bufs
+end
+
 ---@return string|nil original path
 ---@return string|nil modified path
 function M.get_paths()

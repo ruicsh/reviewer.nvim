@@ -110,7 +110,7 @@ Diff buffers stay editable: no plugin key shadows a normal Vim key. In a fugitiv
 
 ### Popup
 
-`<C-s>` (or `<CR>` in normal mode) submits; `<Esc>` or `q` cancels. The file previews above the input in its own syntax, scrolled to the commented rows and highlighted, so the code under the float stays readable. `<C-w>` focuses the preview to scroll the file; press it again to return, and `<Esc>` or `q` still cancels. `<C-f>` lists the repository's tracked and untracked files and inserts `@path` plus a trailing space, highlighted with `RevoirReference` (linked to `Identifier`); set `reference` to swap the picker.
+`<C-s>` (or `<CR>` in normal mode) submits; `<Esc>` or `q` cancels. The file previews above the input in its own syntax, scrolled to the commented rows and highlighted, so the code under the float stays readable. While the popup is open the code behind it is dimmed with `RevoirDim` (linked to `Comment`), so the preview stands out from the code being reviewed. `<C-w>` focuses the preview to scroll the file; press it again to return, and `<Esc>` or `q` still cancels. `<C-f>` lists the repository's tracked and untracked files and inserts `@path` plus a trailing space, highlighted with `RevoirReference` (linked to `Identifier`); set `reference` to swap the picker.
 
 Comment text is remembered per repository, newest first, so a previous comment can be reused later or on another branch; it survives sending and closing.
 

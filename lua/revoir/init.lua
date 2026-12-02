@@ -37,6 +37,7 @@ function M.setup(opts)
   vim.api.nvim_set_hl(0, "RevoirComment", { link = "Comment", default = true })
   vim.api.nvim_set_hl(0, "RevoirRange", { link = "Visual", default = true })
   vim.api.nvim_set_hl(0, "RevoirReference", { link = "Identifier", default = true })
+  vim.api.nvim_set_hl(0, "RevoirDim", { link = "Comment", default = true })
 
   local augroup = vim.api.nvim_create_augroup("revoir", { clear = true })
 

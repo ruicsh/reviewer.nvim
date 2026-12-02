@@ -1,4 +1,5 @@
 local reference = require("revoir.reference")
+local hooks = require("revoir.hooks")
 
 local M = {}
 
@@ -7,6 +8,13 @@ local reference_ns = vim.api.nvim_create_namespace("revoir.reference")
 
 ---Extmarks that highlight the commented rows in the code preview.
 local preview_ns = vim.api.nvim_create_namespace("revoir.preview")
+
+---Extmarks that dim the code behind the popup; cleared when the popup closes.
+local dim_ns = vim.api.nvim_create_namespace("revoir.dim")
+
+---Above treesitter's token captures (100), so the dim colour wins on the code
+---behind the popup, while backgrounds (diff, comments) still show through.
+local dim_priority = 200
 
 local defaults = {
   prev_history = "<C-p>",
@@ -19,7 +27,7 @@ local defaults = {
 local config = vim.deepcopy(defaults)
 
 ---Most rows the preview window shows; the rest of the file scrolls.
-local preview_max_rows = 8
+local preview_max_rows = 12
 
 ---Rows copied around the comment when the popup opens. The rest of the file is
 ---copied the first time the preview takes focus, so opening the popup does not
@@ -183,6 +191,18 @@ function M.open(initial_text, callback, history, preview)
     mark_preview(offset)
   end
 
+  ---Dim the code under the float for as long as the popup is open. `RevoirDim`
+  ---overrides the syntax foreground at `dim_priority`, leaving backgrounds (diff
+  ---colours, comment ranges) intact.
+  local dimmed = {}
+  local function restore_dim()
+    for _, target in ipairs(dimmed) do
+      if vim.api.nvim_buf_is_valid(target) then
+        vim.api.nvim_buf_clear_namespace(target, dim_ns, 0, -1)
+      end
+    end
+  end
+
   local win = vim.api.nvim_open_win(buf, true, {
     relative = "editor",
     width = width,
@@ -194,6 +214,25 @@ function M.open(initial_text, callback, history, preview)
     title = title,
     title_pos = "center",
   })
+
+  if preview_height then
+    local seen = {}
+    for _, target in ipairs(hooks.panes_for_window(prev_win)) do
+      if not seen[target] and vim.api.nvim_buf_is_valid(target) then
+        seen[target] = true
+        table.insert(dimmed, target)
+        vim.api.nvim_buf_set_extmark(target, dim_ns, 0, 0, {
+          end_row = vim.api.nvim_buf_line_count(target),
+          hl_group = "RevoirDim",
+          priority = dim_priority,
+        })
+      end
+    end
+    -- Restore even when the popup is closed without going through `cancel`.
+    -- Registered only now the popup exists: had the open failed, this autocmd
+    -- could never fire and the dim would outlive the popup.
+    vim.api.nvim_create_autocmd("BufWipeout", { buffer = buf, once = true, callback = restore_dim })
+  end
 
   if initial_text and initial_text ~= "" then
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(initial_text, "\n"))
@@ -330,6 +369,7 @@ function M.open(initial_text, callback, history, preview)
   end
 
   local function close_window()
+    restore_dim()
     if preview_win and vim.api.nvim_win_is_valid(preview_win) then
       vim.api.nvim_win_close(preview_win, true)
     end

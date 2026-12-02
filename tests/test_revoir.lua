@@ -831,6 +831,37 @@ local function main()
   eq(line, 7, "cursor line holds with a real path")
   eq(side, "new", "real path on the modified side")
 
+  -- Dim targets follow the session's windows: both panes from either pane, and
+  -- a window outside the session only itself. The windows, not the lifecycle's
+  -- lagging buffer ids, decide.
+  local saved_windows = hk.get_windows
+  local function scratch_float()
+    return vim.api.nvim_open_win(vim.api.nvim_create_buf(false, true), false, {
+      relative = "editor",
+      width = 4,
+      height = 1,
+      row = 0,
+      col = 0,
+      style = "minimal",
+    })
+  end
+  local orig_pane = scratch_float()
+  local outside_win = scratch_float()
+  hk.get_windows = function()
+    return orig_pane, cur_win
+  end
+  local panes = hooks.panes_for_window(cur_win)
+  eq(#panes, 2, "the modified pane reports both panes")
+  eq(panes[1], vim.api.nvim_win_get_buf(orig_pane), "the original pane reports its buffer")
+  eq(panes[2], cur_buf, "the modified pane reports its buffer")
+  eq(#hooks.panes_for_window(orig_pane), 2, "the original pane reports both panes too")
+  local alone = hooks.panes_for_window(outside_win)
+  eq(#alone, 1, "a window outside the session reports one buffer")
+  eq(alone[1], vim.api.nvim_win_get_buf(outside_win), "the lone target is the window's buffer")
+  vim.api.nvim_win_close(orig_pane, true)
+  vim.api.nvim_win_close(outside_win, true)
+  hk.get_windows = saved_windows
+
   -- The source reports the revision slice of the pane, so a commit review does
   -- not store its comments as working-tree comments.
   hk.get_git_context = function()
@@ -1041,16 +1072,35 @@ local function main()
   eq(vim.bo[preview_buf].filetype, "lua", "the preview takes the file's syntax")
   eq(
     vim.api.nvim_win_get_config(preview_win).height,
-    math.max(3, math.min(8, vim.o.lines - 16)),
+    math.max(3, math.min(12, vim.o.lines - 16)),
     "the preview window is a viewport, not the whole file"
   )
   local view = vim.api.nvim_win_call(preview_win, function()
     return { vim.fn.line("w0"), vim.fn.line("w$") }
   end)
   eq(view[1] <= 10 and view[2] >= 11, true, "the viewport opens on the commented rows")
+  local dim_ns = vim.api.nvim_create_namespace("revoir.dim")
+  local dim_mark = vim.api.nvim_buf_get_extmarks(source_buf, dim_ns, 0, -1, { details = true })[1]
+  assert(dim_mark, "the code behind the popup is dimmed")
+  eq(dim_mark[4].hl_group, "RevoirDim", "the dim covers the file with RevoirDim")
   popup_keys("<Esc>")
+  eq(#vim.api.nvim_buf_get_extmarks(source_buf, dim_ns, 0, -1, {}), 0, "closing the popup undims the code")
   eq(preview_result, "cancelled", "cancelling the popup does not submit")
   eq(vim.api.nvim_win_is_valid(preview_win), false, "the preview closes with the popup")
+
+  -- Every pane the diff reports is dimmed, not just the one the cursor was in.
+  local pane_buf = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_lines(pane_buf, 0, -1, false, { "other pane" })
+  local real_panes = hooks.panes_for_window
+  hooks.panes_for_window = function()
+    return { source_buf, pane_buf }
+  end
+  popup.open(nil, function() end, {}, { label = "src/x.lua:10-11", first = 10, last = 11 })
+  assert(vim.api.nvim_buf_get_extmarks(pane_buf, dim_ns, 0, -1, {})[1], "the other pane dims too")
+  popup_keys("<Esc>")
+  eq(#vim.api.nvim_buf_get_extmarks(pane_buf, dim_ns, 0, -1, {}), 0, "the other pane undims on close")
+  hooks.panes_for_window = real_panes
+  vim.api.nvim_buf_delete(pane_buf, { force = true })
 
   -- The preview takes focus so the whole file can be scrolled, and the toggle
   -- returns to insert mode in the input.

@@ -22,7 +22,8 @@ file in the repository, then send them all to sidekick.nvim in one keystroke.
 Features:
 - Inline comments on diff lines, with a floating input popup
 - The popup previews the file in place, with its syntax highlighting,
-  scrolled to the commented lines
+  scrolled to the commented lines, and dims the code behind the float
+  while it is open
 - Notes on any line of any file in the repository (`:Revoir note`)
 - Multi-line comments on a visual selection
 - File-level comments
@@ -200,7 +201,9 @@ codediff.
 Comment popup: |<C-s>| (or |<CR>| in normal mode) submits, |<Esc>| or |q|
 cancels. The file is previewed above the input in its own syntax, scrolled to
 the commented lines and with them highlighted with `RevoirRange`, so the code
-under the float stays readable. |<C-w>| focuses the preview, where normal-mode
+under the float stays readable. While the popup is open the code behind it is
+dimmed with `RevoirDim` (linked to `Comment`), so the preview stands out from
+the code being reviewed. |<C-w>| focuses the preview, where normal-mode
 scrolling reads any part of the file; the same key returns to the input, and
 |<Esc>| or |q| there still cancels the whole popup. |<C-p>| walks back
 through your past comment texts and |<C-n>| returns toward the draft, so a
