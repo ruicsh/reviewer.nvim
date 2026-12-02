@@ -21,6 +21,8 @@ file in the repository, then send them all to sidekick.nvim in one keystroke.
 
 Features:
 - Inline comments on diff lines, with a floating input popup
+- The popup previews the file in place, with its syntax highlighting,
+  scrolled to the commented lines
 - Notes on any line of any file in the repository (`:Revue note`)
 - Multi-line comments on a visual selection
 - File-level comments
@@ -168,6 +170,7 @@ In the comment popup: >text
   <C-p>            Insert an older past comment               key: prev_history
   <C-n>            Move forward and restore the draft         key: next_history
   <C-f>            Insert a reference to another file         key: reference
+  <C-w>            Focus the code preview to scroll            key: preview
 <
 Set a `key` option to `false` to disable that action.
 The diff buffers stay editable: no key the plugin sets shadows a normal Vim
@@ -192,7 +195,12 @@ covers.
 codediff session opens, so set `vim.g.maplocalleader` before you open
 codediff.
 
-Comment popup: |<C-s>| submits, |<Esc>| or |q| cancels. |<C-p>| walks back
+Comment popup: |<C-s>| submits, |<Esc>| or |q| cancels. The file is previewed
+above the input in its own syntax, scrolled to the commented lines and with them
+highlighted with `RevueRange`, so the code under the float stays readable. |<C-w>| focuses the
+preview, where normal-mode scrolling reads any part of the file; the same key
+returns to the input, and |<Esc>| or |q| there still cancels the whole popup.
+|<C-p>| walks back
 through your past comment texts and |<C-n>| returns toward the draft, so a
 recent comment can be reused without retyping it. Both keys come from
 `prev_history` and `next_history` in `keys`.

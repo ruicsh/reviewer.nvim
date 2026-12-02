@@ -37,6 +37,7 @@ end
 ---@field prev_history string|false Popup key for an older comment text
 ---@field next_history string|false Popup key for a newer comment text
 ---@field reference string|false Popup key for inserting a file reference
+---@field preview string|false Popup key for focusing the code preview
 
 ---@type RevueKeys
 local defaults = {
@@ -52,6 +53,7 @@ local defaults = {
   prev_history = "<C-p>",
   next_history = "<C-n>",
   reference = "<C-f>",
+  preview = "<C-w>",
 }
 
 ---@type RevueKeys

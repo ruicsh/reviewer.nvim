@@ -73,6 +73,22 @@ function M.row(comment)
   return comment.line == 0 and 1 or comment.line
 end
 
+---First and last buffer rows of a comment. A pane holds the file content, so a
+---file line is a buffer row and a range maps row for row.
+---@param comment RevueComment
+---@return number|nil
+---@return number|nil
+function M.rows(comment)
+  local first = M.row(comment)
+  if not first then
+    return nil
+  end
+  if comment.end_line and comment.end_line > comment.line then
+    return first, first + (comment.end_line - comment.line)
+  end
+  return first, first
+end
+
 ---Whether a scope names content the working tree cannot show. The index and the
 ---working tree are one family: an explorer selects a file and its group together,
 ---so a jump between them lands on the right slice. A revision is fixed per

@@ -5,18 +5,42 @@ local M = {}
 ---Extmarks that keep the `RevueReference` highlight on inserted references.
 local reference_ns = vim.api.nvim_create_namespace("revue.reference")
 
+---Extmarks that highlight the commented rows in the code preview.
+local preview_ns = vim.api.nvim_create_namespace("revue.preview")
+
 local defaults = {
   prev_history = "<C-p>",
   next_history = "<C-n>",
   reference = "<C-f>",
+  preview = "<C-w>",
 }
 
----@type { prev_history: string|false, next_history: string|false, reference: string|false }
+---@type { prev_history: string|false, next_history: string|false, reference: string|false, preview: string|false }
 local config = vim.deepcopy(defaults)
+
+---Most rows the preview window shows; the rest of the file scrolls.
+local preview_max_rows = 8
+
+---Rows copied around the comment when the popup opens. The rest of the file is
+---copied the first time the preview takes focus, so opening the popup does not
+---duplicate a huge file the user never scrolls.
+local preview_pad = 50
+
+---Clip `text` to `width` display cells, keeping the end: a path or location
+---is recognised by its tail.
+---@param text string
+---@param width number
+---@return string
+local function clip_left(text, width)
+  if vim.fn.strdisplaywidth(text) <= width then
+    return text
+  end
+  return "…" .. vim.fn.strcharpart(text, -math.max(1, width - 1))
+end
 
 ---Override the popup keys. Omitted keys keep their default; `false` or an empty
 ---string disables that action.
----@param opts? { prev_history?: string|false, next_history?: string|false, reference?: string|false }
+---@param opts? { prev_history?: string|false, next_history?: string|false, reference?: string|false, preview?: string|false }
 function M.setup(opts)
   config = vim.deepcopy(defaults)
   if opts then
@@ -35,27 +59,136 @@ end
 ---@param initial_text? string
 ---@param callback fun(text: string|nil)
 ---@param history? string[] past comment texts, newest first
-function M.open(initial_text, callback, history)
+---@param preview? { label: string, first: number, last?: number, mark?: boolean }
+---`label` titles the code preview, `first`/`last` are the commented buffer rows,
+---and `mark = false` shows the context without highlighting the rows.
+function M.open(initial_text, callback, history, preview)
   local prev_win = vim.api.nvim_get_current_win()
+  local source_buf = vim.api.nvim_get_current_buf()
   history = history or {}
 
-  local width = 60
+  local width = math.min(80, math.max(20, vim.o.columns - 4))
   local height = 8
   local buf = vim.api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = "wipe"
 
   local history_key = config.prev_history
-  local title = " Comment (<C-s> to submit) "
+  local hints = { "<C-s> submit" }
   if #history > 0 and history_key and history_key ~= "" then
-    title = string.format(" Comment (<C-s> submit, %s history) ", history_key)
+    table.insert(hints, history_key .. " history")
+  end
+  if preview and preview.first and config.preview and config.preview ~= "" then
+    table.insert(hints, config.preview .. " preview")
+  end
+  local title = " Comment (" .. table.concat(hints, ", ") .. ") "
+
+  local preview_win, preview_buf, preview_height
+  local preview_first, preview_last, preview_start, preview_loaded
+  local mark_preview, load_full_preview
+  if preview and preview.first then
+    -- Leave room for the input window and both borders on a short screen.
+    local max_rows = math.max(3, math.min(preview_max_rows, vim.o.lines - height - 8))
+    local total = vim.api.nvim_buf_line_count(source_buf)
+    local first = math.max(1, math.min(preview.first, total))
+    local last = math.max(first, math.min(preview.last or first, total))
+    local start = math.max(1, first - preview_pad)
+    local stop = math.min(total, last + preview_pad)
+    preview_buf = vim.api.nvim_create_buf(false, true)
+    vim.bo[preview_buf].bufhidden = "wipe"
+    vim.bo[preview_buf].buftype = "nofile"
+    vim.api.nvim_buf_set_lines(
+      preview_buf,
+      0,
+      -1,
+      false,
+      vim.api.nvim_buf_get_lines(source_buf, start - 1, stop, false)
+    )
+    -- The preview is the same file, so it gets the same highlighting. The
+    -- FileType autocmds of the user's config (treesitter, ftplugins) do the rest.
+    vim.bo[preview_buf].filetype = vim.bo[source_buf].filetype
+    vim.bo[preview_buf].modifiable = false
+    preview_height = math.min(stop - start + 1, max_rows)
+    preview_first, preview_last = first, last
+    preview_start = start
+    preview_loaded = start == 1 and stop == total
+  end
+
+  local total_height = height + (preview_height and preview_height + 2 or 0)
+  local top = math.max(0, math.floor((vim.o.lines - total_height) / 2) - 1)
+  local left = math.max(0, math.floor((vim.o.columns - width) / 2))
+
+  if preview_height then
+    preview_win = vim.api.nvim_open_win(preview_buf, false, {
+      relative = "editor",
+      width = width,
+      height = preview_height,
+      row = top,
+      col = left,
+      style = "minimal",
+      border = "rounded",
+      title = " " .. clip_left(preview.label, width - 4) .. " ",
+      title_pos = "center",
+    })
+    -- One screen row per buffer row, so the fixed height shows every line.
+    vim.wo[preview_win].wrap = false
+    -- Shown only while the preview has focus, where it marks the scroll offset.
+    vim.wo[preview_win].cursorline = true
+    -- Open on the comment, centred, so it reads with the code around it.
+    local offset = preview_start - 1
+    vim.api.nvim_win_set_cursor(preview_win, { math.floor((preview_first + preview_last) / 2) - offset, 0 })
+    vim.api.nvim_win_call(preview_win, function()
+      vim.cmd("normal! zz")
+    end)
+
+    ---Highlight the commented rows. `offset` is how many rows the preview starts
+    ---above the comment, so the same call serves the slice and the whole file.
+    mark_preview = function(mark_offset)
+      if preview.mark == false then
+        return
+      end
+      -- Above treesitter's token captures, so the commented rows read as one
+      -- block whatever the file's highlighting does.
+      vim.api.nvim_buf_set_extmark(preview_buf, preview_ns, preview_first - 1 - mark_offset, 0, {
+        end_row = preview_last - mark_offset,
+        hl_group = "RevueRange",
+        priority = 101,
+      })
+    end
+
+    ---Copy the rest of the file in on first browse. The slice built on open is
+    ---enough to read around the comment; a very large file is only duplicated
+    ---when the user actually scrolls it.
+    load_full_preview = function()
+      if preview_loaded then
+        return
+      end
+      local view = vim.api.nvim_win_call(preview_win, function()
+        return vim.fn.winsaveview()
+      end)
+      -- The slice starts at `preview_start`; keep the same rows in view once
+      -- the buffer holds the whole file.
+      view.lnum = view.lnum + preview_start - 1
+      view.topline = view.topline + preview_start - 1
+      vim.bo[preview_buf].modifiable = true
+      vim.api.nvim_buf_set_lines(preview_buf, 0, -1, false, vim.api.nvim_buf_get_lines(source_buf, 0, -1, false))
+      vim.api.nvim_buf_clear_namespace(preview_buf, preview_ns, 0, -1)
+      mark_preview(0)
+      vim.bo[preview_buf].modifiable = false
+      vim.api.nvim_win_call(preview_win, function()
+        vim.fn.winrestview(view)
+      end)
+      preview_loaded = true
+    end
+
+    mark_preview(offset)
   end
 
   local win = vim.api.nvim_open_win(buf, true, {
     relative = "editor",
     width = width,
     height = height,
-    row = math.max(0, math.floor((vim.o.lines - height) / 2) - 1),
-    col = math.max(0, math.floor((vim.o.columns - width) / 2)),
+    row = top + (preview_height and preview_height + 2 or 0),
+    col = left,
     style = "minimal",
     border = "rounded",
     title = title,
@@ -72,6 +205,23 @@ function M.open(initial_text, callback, history)
 
   local index = 0 ---@type number 0 = the draft in the buffer; n = history[n]
   local draft ---@type string|nil
+
+  ---Move focus between the input and the code preview. The preview is read-only
+  ---but gets a cursor, so ordinary normal-mode scrolling works there; the toggle
+  ---returns to insert mode in the input at its own cursor.
+  local function toggle_preview()
+    if not (preview_win and vim.api.nvim_win_is_valid(preview_win)) then
+      return
+    end
+    if vim.api.nvim_get_current_win() == preview_win then
+      vim.api.nvim_set_current_win(win)
+      vim.cmd("startinsert")
+    else
+      vim.cmd("stopinsert")
+      load_full_preview()
+      vim.api.nvim_set_current_win(preview_win)
+    end
+  end
 
   local function set_text(text)
     vim.api.nvim_buf_clear_namespace(buf, reference_ns, 0, -1)
@@ -180,6 +330,9 @@ function M.open(initial_text, callback, history)
   end
 
   local function close_window()
+    if preview_win and vim.api.nvim_win_is_valid(preview_win) then
+      vim.api.nvim_win_close(preview_win, true)
+    end
     if vim.api.nvim_win_is_valid(win) then
       vim.api.nvim_win_close(win, true)
     end
@@ -216,10 +369,19 @@ function M.open(initial_text, callback, history)
     step(-1)
   end, "Newer comment")
   map("reference", insert_reference, "Insert a file reference")
+  map("preview", toggle_preview, "Browse the code preview")
   vim.keymap.set({ "i", "n" }, "<C-s>", submit, { buffer = buf, noremap = true })
   vim.keymap.set("n", "<CR>", submit, { buffer = buf, noremap = true })
   vim.keymap.set("n", "<Esc>", cancel, { buffer = buf, noremap = true })
   vim.keymap.set("n", "q", cancel, { buffer = buf, noremap = true })
+
+  if preview_win then
+    if config.preview and config.preview ~= "" then
+      vim.keymap.set("n", config.preview, toggle_preview, { buffer = preview_buf, noremap = true })
+    end
+    vim.keymap.set("n", "<Esc>", cancel, { buffer = preview_buf, noremap = true })
+    vim.keymap.set("n", "q", cancel, { buffer = preview_buf, noremap = true })
+  end
 end
 
 return M

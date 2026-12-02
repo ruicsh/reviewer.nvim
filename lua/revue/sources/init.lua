@@ -21,6 +21,8 @@ local M = {}
 ---@field range? fun(start_row: number, end_row: number): { file: string, line: number, end_line: number|nil, side: "old"|"new", scope: string|nil }|nil
 ---@field refresh fun(bufnr: number)
 ---@field row? fun(comment: RevueComment): number|nil buffer row showing a comment
+---@field rows? fun(comment: RevueComment): number|nil, number|nil first and last
+---  buffer rows of a comment whose buffer holds the file content
 ---@field jump fun(comment: RevueComment): boolean returns true when handled
 ---@field repo_root? fun(bufnr?: number): string|nil
 ---@field note_surface? boolean the buffer is an ordinary file, so `:Revue note`

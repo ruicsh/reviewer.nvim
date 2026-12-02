@@ -327,6 +327,22 @@ function M.row(comment)
   return comment.line == 0 and 1 or comment.line
 end
 
+---First and last buffer rows of a note. A normal buffer holds the file content,
+---so a file line is a buffer row and a range maps row for row.
+---@param comment RevueComment
+---@return number|nil
+---@return number|nil
+function M.rows(comment)
+  local first = M.row(comment)
+  if not first then
+    return nil
+  end
+  if comment.end_line and comment.end_line > comment.line then
+    return first, first + (comment.end_line - comment.line)
+  end
+  return first, first
+end
+
 ---Open the note's file and put the cursor on it. Only a working-tree comment
 ---belongs in a normal buffer: a staged or revision comment has to be shown by
 ---the source that owns that slice.

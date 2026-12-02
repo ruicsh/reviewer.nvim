@@ -986,6 +986,127 @@ local function main()
   popup_keys("<Esc>")
   popup.setup({})
 
+  -- The popup previews the whole file, opened on the commented rows with a
+  -- little context, so the code under the float stays legible.
+  local source_buf = vim.api.nvim_create_buf(false, true)
+  local source_lines = {}
+  for i = 1, 20 do
+    source_lines[i] = string.format("line %02d", i)
+  end
+  vim.api.nvim_buf_set_lines(source_buf, 0, -1, false, source_lines)
+  vim.api.nvim_set_current_buf(source_buf)
+
+  vim.bo[source_buf].filetype = "lua"
+
+  local rows_source = require("revue.sources.buffer")
+  local rows_first, rows_last = rows_source.rows({ file = "src/x.lua", line = 10, end_line = 12, side = "new" })
+  eq(rows_first, 10, "a range maps to its first buffer row")
+  eq(rows_last, 12, "a range maps to its last buffer row")
+
+  local preview_result = "unset"
+  local windows_before = {}
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    windows_before[win] = true
+  end
+  popup.open(nil, function(text)
+    preview_result = text or "cancelled"
+  end, {}, { label = "src/x.lua:10-11", first = 10, last = 11 })
+
+  local preview_buf
+  local preview_win
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    local shown = vim.api.nvim_win_get_buf(win)
+    if not windows_before[win] and shown ~= vim.api.nvim_get_current_buf() then
+      preview_win, preview_buf = win, shown
+    end
+  end
+  assert(preview_win, "the popup opens a preview window")
+  eq(vim.api.nvim_buf_line_count(preview_buf), 20, "the preview holds the whole file")
+  eq(vim.api.nvim_win_get_config(preview_win).title[1][1], " src/x.lua:10-11 ", "the preview title names the range")
+  eq(vim.bo[preview_buf].modifiable, false, "the preview is read-only")
+  eq(vim.bo[preview_buf].filetype, "lua", "the preview takes the file's syntax")
+  eq(
+    vim.api.nvim_win_get_config(preview_win).height,
+    math.max(3, math.min(8, vim.o.lines - 16)),
+    "the preview window is a viewport, not the whole file"
+  )
+  local view = vim.api.nvim_win_call(preview_win, function()
+    return { vim.fn.line("w0"), vim.fn.line("w$") }
+  end)
+  eq(view[1] <= 10 and view[2] >= 11, true, "the viewport opens on the commented rows")
+  popup_keys("<Esc>")
+  eq(preview_result, "cancelled", "cancelling the popup does not submit")
+  eq(vim.api.nvim_win_is_valid(preview_win), false, "the preview closes with the popup")
+
+  -- The preview takes focus so the whole file can be scrolled, and the toggle
+  -- returns to insert mode in the input.
+  local scroll_result = "unset"
+  local scroll_before = {}
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    scroll_before[win] = true
+  end
+  popup.open(nil, function(text)
+    scroll_result = text or "cancelled"
+  end, {}, { label = "src/x.lua:10-11", first = 10, last = 11 })
+
+  local scroll_win
+  local input_win = vim.api.nvim_get_current_win()
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    if not scroll_before[win] and win ~= input_win then
+      scroll_win = win
+    end
+  end
+  assert(scroll_win, "the popup opens a preview window")
+  popup_keys("<C-w>")
+  eq(vim.api.nvim_get_current_win(), scroll_win, "the preview key focuses the preview")
+  popup_keys("G")
+  eq(vim.api.nvim_win_get_cursor(scroll_win)[1], 20, "the preview scrolls to the last row of the file")
+  popup_keys("<C-w>")
+  eq(
+    vim.api.nvim_win_get_buf(vim.api.nvim_get_current_win()),
+    vim.api.nvim_win_get_buf(input_win),
+    "the preview key returns to the input"
+  )
+  popup_keys("<C-w>")
+  popup_keys("<Esc>")
+  eq(scroll_result, "cancelled", "cancelling from the preview cancels the popup")
+  eq(vim.api.nvim_win_is_valid(scroll_win), false, "the preview closes from the preview window")
+
+  -- Opening a big file copies only the comment and the rows around it. The
+  -- whole file is loaded the first time the preview is browsed, so opening a
+  -- comment in a huge file stays cheap.
+  local big_buf = vim.api.nvim_create_buf(false, true)
+  local big_lines = {}
+  for i = 1, 200 do
+    big_lines[i] = string.format("big %03d", i)
+  end
+  vim.api.nvim_buf_set_lines(big_buf, 0, -1, false, big_lines)
+  vim.api.nvim_set_current_buf(big_buf)
+
+  local big_before = {}
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    big_before[win] = true
+  end
+  popup.open(nil, function() end, {}, { label = "src/big.lua:100", first = 100 })
+  local big_input = vim.api.nvim_get_current_win()
+  local big_win
+  local big_preview
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    if not big_before[win] and win ~= big_input then
+      big_win = win
+      big_preview = vim.api.nvim_win_get_buf(win)
+    end
+  end
+  assert(big_win, "the popup opens a preview window")
+  eq(vim.api.nvim_buf_line_count(big_preview), 101, "opening copies only the rows around the comment")
+  popup_keys("<C-w>")
+  eq(vim.api.nvim_buf_line_count(big_preview), 200, "browsing loads the whole file")
+  local big_view = vim.api.nvim_win_call(big_win, function()
+    return { vim.fn.line("w0"), vim.fn.line("w$") }
+  end)
+  eq(big_view[1] <= 100 and big_view[2] >= 100, true, "the viewport stays on the comment")
+  popup_keys("<Esc>")
+
   -- The reference key inserts a file path from the configured picker, so a
   -- comment can point at another file without typing the path.
   -- Opening a popup fires the deferred BufEnter attach check; the lifecycle

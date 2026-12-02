@@ -8,6 +8,50 @@ local location = require("revue.location")
 
 local notify = require("revue.notify").notify
 
+---The code preview shown above the popup: the commented buffer rows with their
+---location as the title, so the code stays readable while the popup covers it.
+---@param label string
+---@param first number 1-based buffer row of the first commented line
+---@param last? number 1-based buffer row of the last commented line
+---@param mark? boolean defaults to true
+---@return { label: string, first: number, last: number|nil, mark: boolean|nil }
+local function preview(label, first, last, mark)
+  return { label = label, first = first, last = last, mark = mark }
+end
+
+---Buffer rows of a comment, for the preview. A source that holds the file
+---content maps a range row for row; the others only know the start row.
+---@param source RevueSource|nil
+---@param comment RevueComment
+---@return number first
+---@return number last
+local function comment_rows(source, comment)
+  if source and source.rows then
+    local first, last = source.rows(comment)
+    if first then
+      return first, last or first
+    end
+  end
+  local row = source and source.row and source.row(comment)
+  row = row or (comment.line == 0 and 1 or comment.line)
+  return row, row
+end
+
+---The location of a not-yet-stored comment at `pos`.
+---@param pos RevuePosition
+---@param line? number
+---@param last? number
+---@return string
+local function label_at(pos, line, last)
+  return location.format({
+    file = pos.file,
+    line = line or pos.line,
+    end_line = last,
+    side = pos.side,
+    scope = pos.scope,
+  })
+end
+
 ---Refresh the marks of the source the comment was created in. The popup closes
 ---before the callback runs, so resolve the source and its buffer up front.
 ---@param source RevueSource|nil
@@ -69,7 +113,7 @@ function M.add_at_cursor()
       refresh_marks(source, bufnr)
       notify("Comment added", vim.log.levels.INFO)
     end
-  end, store.history())
+  end, store.history(), preview(label_at(pos), vim.api.nvim_win_get_cursor(0)[1]))
 end
 
 ---Add a note on the cursor line, or edit the note already there. The command
@@ -109,7 +153,7 @@ function M.note()
         refresh_marks(source, bufnr)
         notify("Note updated", vim.log.levels.INFO)
       end
-    end, store.history())
+    end, store.history(), preview(location.format(existing), vim.api.nvim_win_get_cursor(0)[1]))
     return
   end
 
@@ -119,7 +163,7 @@ function M.note()
       refresh_marks(source, bufnr)
       notify("Note added", vim.log.levels.INFO)
     end
-  end, store.history())
+  end, store.history(), preview(label_at(pos), vim.api.nvim_win_get_cursor(0)[1]))
 end
 
 ---First and last line of the visual selection. A Lua mapping in visual mode
@@ -178,6 +222,8 @@ function M.add_range()
     end
   end
 
+  local label = location.format({ file = file, line = line, end_line = last, side = side, scope = scope })
+
   popup.open(nil, function(text)
     if text then
       store.add(file, line, text, side, last, scope)
@@ -188,7 +234,7 @@ function M.add_range()
         notify("Comment added", vim.log.levels.INFO)
       end
     end
-  end, store.history())
+  end, store.history(), preview(label, start_row, end_row))
 end
 
 function M.file_comment()
@@ -201,6 +247,7 @@ function M.file_comment()
   end
 
   local existing = store.get_file_comment(pos.file, pos.scope)
+  local row = vim.api.nvim_win_get_cursor(0)[1]
   if existing then
     popup.open(existing.text, function(text)
       if text then
@@ -208,7 +255,7 @@ function M.file_comment()
         refresh_marks(source, bufnr)
         notify("File comment updated", vim.log.levels.INFO)
       end
-    end, store.history())
+    end, store.history(), preview(location.format(existing), row, row, false))
   else
     popup.open(nil, function(text)
       if text then
@@ -216,7 +263,7 @@ function M.file_comment()
         refresh_marks(source, bufnr)
         notify("File comment added", vim.log.levels.INFO)
       end
-    end, store.history())
+    end, store.history(), preview(label_at(pos, 0), row, row, false))
   end
 end
 
@@ -229,13 +276,15 @@ function M.edit_at_cursor()
     return
   end
 
+  local first, last = comment_rows(source, comment)
+  local is_range = comment.end_line ~= nil and comment.end_line > comment.line
   popup.open(comment.text, function(text)
     if text then
       store.update(comment.id, text)
       refresh_marks(source, bufnr)
       notify("Comment updated", vim.log.levels.INFO)
     end
-  end, store.history())
+  end, store.history(), preview(location.format(comment), first, last, not is_range or last > first))
 end
 
 function M.delete_at_cursor()
