@@ -40,12 +40,24 @@ Enter
 Wait+Screen /Staged Changes/
 Sleep 800ms
 
-# Comment on a working-tree line, and reference another file from the popup.
+# Comment on a working-tree line, scroll the code preview, and reference
+# another file from the popup.
 Enter
 Sleep 1200ms
 Type "15G"
 Sleep 400ms
 Type ",a"
+Sleep 900ms
+# <C-w> puts focus in the read-only preview; ordinary normal-mode scrolling
+# works there. Scroll down the file and back to the comment, then <C-w>
+# returns to the input at its own cursor.
+Ctrl+W
+Sleep 900ms
+Ctrl+D
+Sleep 1200ms
+Ctrl+U
+Sleep 900ms
+Ctrl+W
 Sleep 700ms
 Type "404s return HTML; see "
 Sleep 300ms
