@@ -3,11 +3,13 @@ name: Release
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
   issues: write
   pull-requests: write
+  actions: write
 
 jobs:
   release-please:
@@ -24,8 +26,8 @@ jobs:
       # feature releases itself. The retry covers the moment GitHub still reports
       # the fresh PR as not mergeable.
       # Without RELEASE_PLEASE_TOKEN the merge is done with GITHUB_TOKEN, which
-      # does not start CI or this workflow again; the tag then waits for the
-      # next push. Configure the token to let the merge trigger the release.
+      # does not start CI or this workflow again. Dispatching the workflow after
+      # the merge covers that, so the tag and GitHub release are created now.
       - name: Merge the release PR
         if: steps.release.outputs.prs_created == 'true'
         env:
@@ -40,10 +42,13 @@ jobs:
             echo "release-please reported no PR to merge"
             exit 0
           fi
+          merged=0
           for attempt in 1 2 3 4 5; do
             if gh pr merge "$pr" --squash --delete-branch; then
-              exit 0
+              merged=1
+              break
             fi
             sleep 15
           done
-          exit 1
+          [ "$merged" = 1 ] || exit 1
+          gh workflow run release-please.yml --ref main
