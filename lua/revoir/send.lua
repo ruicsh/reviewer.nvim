@@ -19,32 +19,42 @@ end
 ---Explain `~` only when an old-side comment is present: inline diffs cannot
 ---produce one, and the clause is noise there. The first sentence says what to
 ---do with the list: without it an agent reads the comments as a review request
----and answers with a review instead of changing the code. The rest of the
----header names the state the line numbers refer to, so the agent reads the
----right tree.
+---and answers with a review instead of changing the code. With several quoted
+---comments, name the quote as the anchor: an earlier edit can move the line a
+---later reference points at. The rest of the header names the state the line
+---numbers refer to, so the agent reads the right tree.
 ---@param all RevoirComment[]
 ---@return string
 local function header(all)
   local first = "Comments from a code review. Apply each one to the code; do not review the code."
-  local heads, seen = {}, {}
+  local heads, seen, quoted = {}, {}, false
   for _, comment in ipairs(all) do
     if (comment.side or "new") == "old" then
       first = "Comments from a code review (`~` = old side). Apply each one to the code; do not review the code."
+    end
+    if comment.excerpt then
+      quoted = true
     end
     if comment.head and not seen[comment.head] then
       seen[comment.head] = true
       table.insert(heads, comment.head)
     end
   end
+  local anchor = ""
+  if #all > 1 and quoted then
+    anchor =
+      "\nLine numbers refer to the reviewed state; match the quoted line, since an earlier edit can move a later line."
+  end
   local branch = store.branch()
   local where = branch and branch ~= "HEAD" and string.format(" on branch %s", branch) or ""
-  if #heads == 0 then
-    return first
-  elseif #heads == 1 then
-    return string.format("%s\nComments were made against HEAD %s%s.", first, heads[1], where)
+  local at = ""
+  if #heads == 1 then
+    at = string.format("\nComments were made against HEAD %s%s.", heads[1], where)
+  elseif #heads > 1 then
+    -- Comments from several commits: naming the current branch would overclaim.
+    at = string.format("\nComments were made against HEAD %s.", table.concat(heads, ", "))
   end
-  -- Comments from several commits: naming the current branch would overclaim.
-  return string.format("%s\nComments were made against HEAD %s.", first, table.concat(heads, ", "))
+  return first .. anchor .. at
 end
 
 ---The code the comment was written on, quoted under it. One line pins the
@@ -137,10 +147,11 @@ function M.generate_markdown(all)
   local lines = { header(all), "" }
   for i, comment in ipairs(all) do
     table.insert(lines, string.format("%d. `%s`", i, location.format(comment)))
-    table.insert(lines, (comment.text:gsub("\n", " ")))
+    -- Indent the body so the item stays one markdown list item.
+    table.insert(lines, "   " .. (comment.text:gsub("\n", " ")))
     local quoted = quote(comment)
     if quoted then
-      table.insert(lines, quoted)
+      table.insert(lines, "   " .. quoted)
     end
     table.insert(lines, "")
   end
@@ -229,10 +240,11 @@ local function payload_text(all)
       table.insert(ref, { string.format("`%s`", location.format(comment)) })
     end
     table.insert(lines, ref)
-    table.insert(lines, { { (comment.text:gsub("\n", " ")) } })
+    -- Indent the body so the item stays one markdown list item.
+    table.insert(lines, { { "   " .. (comment.text:gsub("\n", " ")) } })
     local quoted = quote(comment)
     if quoted then
-      table.insert(lines, { { quoted } })
+      table.insert(lines, { { "   " .. quoted } })
     end
     table.insert(lines, {})
   end

@@ -511,7 +511,11 @@ local function main()
   send.setup({ tool = "copilot" })
   send.to_sidekick()
   assert(sent and sent:find("line one second line", 1, true), "payload not sent")
-  assert(sent:find("1. `src/a.lua:3`\nline one second line\n\n", 1, true), "reference line then text then a blank line")
+  assert(not sent:find("match the quoted line", 1, true), "comments with no readable line add no anchor note")
+  assert(
+    sent:find("1. `src/a.lua:3`\n   line one second line\n\n", 1, true),
+    "reference line then indented text then a blank line"
+  )
   assert(not sent:find("\nsecond line", 1, true), "comment text must stay on one line")
   assert(sent:find("`src/a.lua:~7`", 1, true), "old-side location in the payload")
   assert(sent:find("`src/b.lua`", 1, true), "file-level location in the payload")
@@ -532,7 +536,7 @@ local function main()
   eq(anchored.head, git("rev-parse", "--short", "HEAD")[1], "comment records its HEAD")
   eq(#send.find_drifted(store.get_all()), 0, "an unchanged line is not drifted")
   local anchored_md = send.generate_markdown()
-  assert(anchored_md:find("> local two = 2", 1, true), "payload quotes the commented line")
+  assert(anchored_md:find("\n   > local two = 2", 1, true), "payload quotes the commented line under the item")
   assert(
     anchored_md:find("Apply each one to the code; do not review the code.", 1, true),
     "payload tells the agent to apply the comments, not answer with a review"
@@ -584,6 +588,16 @@ local function main()
   local multi_head = send.generate_markdown():match("Comments were made against HEAD [^\n]+")
   assert(multi_head, "two heads are named in the header")
   assert(not multi_head:find("on branch", 1, true), "multiple heads do not name the current branch")
+  assert(
+    send.generate_markdown():find("match the quoted line", 1, true),
+    "several quoted comments name the quote as the anchor"
+  )
+  store.clear()
+
+  -- Without a quote there is nothing to match, so the anchor note is omitted.
+  store.add("head-anchor.lua", 1, "old one", "old")
+  store.add("head-anchor.lua", 2, "old two", "old")
+  assert(not send.generate_markdown():find("match the quoted line", 1, true), "no quote, no anchor note")
   store.clear()
 
   -- A staged comment is anchored to the index, so working-tree edits alone are
@@ -619,6 +633,7 @@ local function main()
   send.to_sidekick()
   assert(sent:find("`src/a.lua:3`", 1, true), "plain fallback location")
   assert(not sent:find("`~`", 1, true), "chunk header omits the old-side clause without old comments")
+  assert(not sent:find("match the quoted line", 1, true), "one comment needs no anchor note")
 
   -- With it, each comment carries a file reference built from the repo root.
   local calls = {}
@@ -637,14 +652,14 @@ local function main()
   store.add("src/c.lua", 2, "old side", "old")
   send.to_sidekick()
   assert(
-    sent:find("@" .. root .. "/src/a.lua :L7\nreferenced\n\n", 1, true),
-    "reference line is followed by the comment text and a blank line"
+    sent:find("@" .. root .. "/src/a.lua :L7\n   referenced\n\n", 1, true),
+    "reference line is followed by the indented comment text and a blank line"
   )
   eq(calls[1].kind, "line", "line-level reference")
   eq(calls[1].ctx.range.from[1], 7, "reference starts at the comment line")
   eq(calls[2].ctx.range, nil, "file comment has no range")
   eq(#calls, 2, "old-side comments are not referenced")
-  assert(sent:find("@" .. root .. "/src/b.lua\nwhole file\n\n", 1, true), "file comment references the whole file")
+  assert(sent:find("@" .. root .. "/src/b.lua\n   whole file\n\n", 1, true), "file comment references the whole file")
   assert(sent:find("`src/c.lua:~2`", 1, true), "old-side comments keep the plain form")
   assert(sent:find("`~` = old side", 1, true), "chunk header explains old-side comments")
 
