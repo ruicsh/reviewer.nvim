@@ -116,7 +116,7 @@ Comment text is remembered per repository, newest first, so a previous comment c
 
 ## Storage
 
-One JSON store per repo and branch: `~/.local/share/nvim/revoir/<hash>-<branch>.json` (`<hash>` = repository, `<branch>` sanitized). Branches never share comments; codediff and fugitive reviews of one branch share the file. History lives beside it in `history-<hash>.json`, shared by all branches. On first load, stores from the older `revue/` or `reviewer/` name move into `revoir/`, newest first, so a newer store is never overwritten.
+One JSON store per repo and branch: `~/.local/share/nvim/revoir/<hash>-<branch>.json`. `<hash>` is the repository's first commit, so a clone, worktree, or moved checkout shares the file; `<branch>` is sanitized. A shallow clone keys by its boundary commit instead of the true root until it is unshallowed. Branches never share comments; codediff and fugitive reviews of one branch share the file. History lives beside it in `history-<hash>.json`, shared by all branches. On first load, a store keyed by the old repository path is imported and renamed `.bak`, and stores from the older `revue/` or `reviewer/` name move into `revoir/`, newest first, so a newer store is never overwritten.
 
 Identity is `file`, `line`, `side`, `scope`; `scope` names the slice: empty (working tree), `staged`, `unstaged`, `untracked` in fugitive; `staged`, `conflict:2`, `commit:abc1234`, `rev:abc1234..def5678` in codediff. Comments are isolated by content, not surface: a staged line in fugitive and the same index line in codediff are one; a working-tree and a commit comment on one line are two. `:Revoir note` shares identity with a working-tree diff comment on the same line.
 
@@ -126,25 +126,26 @@ Each comment records its first line's text and the short HEAD. Before sending, r
 
 ## Send format
 
-`<localleader>s` sends a markdown list: a header naming the state and what to do, then each comment's reference line, text, quoted code, and a blank line.
+`<localleader>s` sends a markdown list: a header naming the state and what to do, then each comment's reference line, text, quoted code, and a blank line. Text and quote are indented three spaces so each comment stays one list item. With several quoted comments the header also names the quote as the anchor, since an earlier edit can move a later line.
 
 ```
 Comments from a code review (`~` = old side). Apply each one to the code; do not review the code.
+Line numbers refer to the reviewed state; match the quoted line, since an earlier edit can move a later line.
 Comments were made against HEAD abc1234 on branch main.
 
 1. `src/api.ts:23`
-endpoint does not handle errors
-> const data = await res.json()
+   endpoint does not handle errors
+   > const data = await res.json()
 
 2. `src/utils.ts:~10`
-old implementation was cleaner
+   old implementation was cleaner
 
 3. `src/api.ts`
-whole file needs a pass
+   whole file needs a pass
 
 4. `src/db.ts:8-19`
-this block duplicates the retry logic
-> if (!retry) throw err
+   this block duplicates the retry logic
+   > if (!retry) throw err
 
 ```
 

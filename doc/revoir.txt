@@ -229,13 +229,17 @@ in a later review.
 6. STORAGE                                              *revoir-storage*
 
 One JSON store per repository and branch, in
-`~/.local/share/nvim/revoir/<hash>-<branch>.json`, where `<hash>` identifies the
-repository and `<branch>` is sanitized. Comments on one branch never show on
+`~/.local/share/nvim/revoir/<hash>-<branch>.json`, where `<hash>` is the
+repository's first commit and `<branch>` is sanitized. Using the first commit
+means a clone, worktree, or moved checkout opens the same store; a repository
+with no commit yet is keyed by its path, and a shallow clone keys by its
+boundary commit until unshallowed. Comments on one branch never show on
 another. A codediff review and a fugitive status review of the same branch share
 the store file. Comment-text history lives beside it in `history-<hash>.json`,
-shared by every branch of the repository. On first load after upgrading from
-reviewer.nvim, the old `reviewer` directory moves to `revoir`, so existing
-comments and history carry over.
+shared by every branch of the repository. On first load after the key changed,
+a store keyed by the repository path is imported and renamed `.bak`, so
+comments and history carry over; after upgrading from reviewer.nvim, the old
+`reviewer` directory moves to `revoir` the same way.
 
 A comment's identity is `file`, `line`, `side`, and `scope`. `scope` names the
 slice of the repository the comment is about: the working tree (empty),
@@ -262,25 +266,30 @@ content has no file to read back at that path.
 7. SENDING TO SIDEKICK                                    *revoir-send*
 
 |<localleader>s| sends a markdown list. The header says what to do with the
-comments and names the state the line numbers refer to. Each comment is a
-reference line, its text, the reviewed code as a quote, then a blank line: >text
+comments and names the state the line numbers refer to. When several comments
+carry a quote, it also names the quote as the anchor, because an earlier edit
+can move a later line. Each comment is a reference line, its text, the
+reviewed code as a quote, then a blank line. Text and quote are indented three
+spaces so each comment stays one list item: >text
   Comments from a code review (`~` = old side). Apply each one to the code; do
   not review the code.
+  Line numbers refer to the reviewed state; match the quoted line, since an
+  earlier edit can move a later line.
   Comments were made against HEAD abc1234 on branch main.
 
   1. `src/api.ts:23`
-  endpoint does not handle errors
-  > const data = await res.json()
+     endpoint does not handle errors
+     > const data = await res.json()
 
   2. `src/utils.ts:~10`
-  old implementation was cleaner
+     old implementation was cleaner
 
   3. `src/api.ts`
-  whole file needs a pass
+     whole file needs a pass
 
   4. `src/db.ts:8-19`
-  this block duplicates the retry logic
-  > if (!retry) throw err
+     this block duplicates the retry logic
+     > if (!retry) throw err
 
 <
 A `~` before the line number marks the old (left) side of the diff; the header
