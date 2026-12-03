@@ -16,15 +16,14 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           probe() {
-            tag=$1; target=$2; draft=$3
+            tag=$1; target=$2
             code=$(curl -sS -o /tmp/body -w '%{http_code}' -X POST \
               -H "Authorization: token $GH_TOKEN" \
               -H "Accept: application/vnd.github+json" \
               "https://api.github.com/repos/$GH_REPO/releases" \
-              -d "{\"tag_name\":\"$tag\",\"name\":\"$tag\",\"target_commitish\":\"$target\",\"draft\":$draft}")
-            echo "$tag target=$target draft=$draft -> $code $(jq -r '.message // ""' /tmp/body 2>/dev/null)"
+              -d "{\"tag_name\":\"$tag\",\"name\":\"$tag\",\"target_commitish\":\"$target\",\"draft\":true}")
+            echo "$tag target=$target -> $code $(jq -r '.message // ""' /tmp/body 2>/dev/null)"
           }
-          probe v2.1.1 main false
-          probe perm-check-temp3 main false
-          probe perm-check-temp4 f56fe880c3a284b7c37960db7b86c2a521deb481 false
-          probe v2.1.1 f56fe880c3a284b7c37960db7b86c2a521deb481 false
+          probe now-1 e0a448667ba46ff002bdf02199246535a2434f8b
+          probe now-2 4205b888b342803eea116db1307958f9f12c58cb
+          probe now-3 07afc1f9d1622101ad72278d42330805d6c4e1a6
