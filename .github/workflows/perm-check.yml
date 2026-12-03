@@ -10,18 +10,21 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - name: Create the v2.1.1 release with GITHUB_TOKEN
+      - name: Probe release creation
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          body=$(sed -n '/^## \[2.1.1\]/,/^## \[2.1.0\]/p' CHANGELOG.md | sed '$d')
-          jq -n --arg body "$body" '{
-            tag_name: "v2.1.1",
-            name: "v2.1.1",
-            target_commitish: "f56fe880c3a284b7c37960db7b86c2a521deb481",
-            body: $body,
-            draft: false,
-            prerelease: false
-          }' > release.json
-          gh api -X POST "repos/$GH_REPO/releases" --input release.json
+          probe() {
+            tag=$1; target=$2; draft=$3
+            code=$(curl -sS -o /tmp/body -w '%{http_code}' -X POST \
+              -H "Authorization: token $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$GH_REPO/releases" \
+              -d "{\"tag_name\":\"$tag\",\"name\":\"$tag\",\"target_commitish\":\"$target\",\"draft\":$draft}")
+            echo "$tag target=$target draft=$draft -> $code $(jq -r '.message // ""' /tmp/body 2>/dev/null)"
+          }
+          probe v2.1.1 main false
+          probe perm-check-temp3 main false
+          probe perm-check-temp4 f56fe880c3a284b7c37960db7b86c2a521deb481 false
+          probe v2.1.1 f56fe880c3a284b7c37960db7b86c2a521deb481 false
