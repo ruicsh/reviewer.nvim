@@ -1395,6 +1395,20 @@ local function main()
   eq(store.count(), 1, "original branch comments survive a branch round-trip")
   eq(store.get_all()[1].text, "keep me", "branch comments are isolated, not merged")
 
+  -- Identity is the repository's first commit, not its path, so a clone
+  -- elsewhere opens the same store.
+  local clone = vim.fn.tempname()
+  vim.fn.system({ "git", "clone", "-q", root, clone })
+  assert(vim.v.shell_error == 0, "clone failed")
+  vim.fn.system({ "git", "-C", clone, "checkout", "-q", "feature-x" })
+  store.set_repo(clone)
+  store.load()
+  eq(store.count(), 1, "a clone elsewhere shares the store")
+  eq(#vim.fn.glob(vim.fn.stdpath("data") .. "/revoir/*feature-x.json", false, true), 1, "the clone adds no store file")
+  store.set_repo(root)
+  store.load()
+  vim.fn.delete(clone, "rf")
+
   -- Sending: only the index and revisions need the plain `file (scope)` form. A
   -- working-tree scope such as `unstaged` still gets a file reference, and a
   -- file-level commit comment must not short-circuit into one.

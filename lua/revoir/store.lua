@@ -144,6 +144,29 @@ local function strip_trailing(path)
   return (path:gsub("/+$", ""))
 end
 
+---Root commits already looked up this session, keyed by repository root.
+---@type table<string, string>
+local project_ids = {}
+
+---Identity that survives a clone or a move: the repository's first commit.
+---Two checkouts of one project then share a store instead of keeping one each.
+---A repository with no commit yet (or a git error) falls back to its path; the
+---fallback is not cached, so the first commit is picked up without a restart.
+---@param root string
+---@return string
+local function project_id(root)
+  local cached = project_ids[root]
+  if cached then
+    return cached
+  end
+  local id = git_line({ "git", "-C", root, "rev-list", "--max-parents=0", "HEAD" })
+  if not id then
+    return root
+  end
+  project_ids[root] = id
+  return id
+end
+
 ---Point the store at the reviewed repository. The codediff session knows its
 ---git root even when Neovim's cwd is elsewhere; without this the store would
 ---key off the cwd's repository and comments would not reload there.
@@ -162,6 +185,9 @@ function M.set_repo(root)
   loaded = false
   M.comments = {}
   id_counter = 0
+  -- A rebased root or a new first commit changes the identity; drop the cache
+  -- so the next lookup re-derives it instead of keeping a stale one.
+  project_ids = {}
 end
 
 ---Repository root the store is keyed to, resolved from the cwd when the caller
@@ -250,15 +276,20 @@ function M.line_text(file, line, scope)
   return lines and lines[line] or nil
 end
 
----One store per (repository, branch): comments never leak across branches.
+---Repository root the store is keyed to, resolving the cwd when the caller set
+---none. `identity` builds on this; history paths need only the root.
 ---@return string|nil
-local function storage_path()
-  if path_cache ~= nil then
-    return path_cache or nil
-  end
-  local root = repo_root or git_line({ "git", "rev-parse", "--show-toplevel" })
+local function root_of()
+  return repo_root or git_line({ "git", "rev-parse", "--show-toplevel" })
+end
+
+---Repository root and branch the store is keyed to, resolving the cwd when the
+---caller never set one.
+---@return string|nil root
+---@return string|nil branch
+local function identity()
+  local root = root_of()
   if not root then
-    path_cache = false
     return nil
   end
   local branch = repo_branch
@@ -266,13 +297,41 @@ local function storage_path()
     branch = branch_of(root)
   end
   if not branch or branch == "" then
+    return nil
+  end
+  return root, branch
+end
+
+---@param key string the value the filename hashes: project id or legacy path
+---@param branch string
+---@return string
+local function store_file(key, branch)
+  local safe_branch = branch:gsub("[^%w%-_]", "_")
+  return string.format("%s/%s-%s.json", data_dir, hash(key), safe_branch)
+end
+
+---One store per (repository, branch): comments never leak across branches.
+---@return string|nil
+local function storage_path()
+  if path_cache ~= nil then
+    return path_cache or nil
+  end
+  local root, branch = identity()
+  if not root then
     path_cache = false
     return nil
   end
   pcall(vim.fn.mkdir, data_dir, "p")
-  local safe_branch = branch:gsub("[^%w%-_]", "_")
-  path_cache = string.format("%s/%s-%s.json", data_dir, hash(root), safe_branch)
+  path_cache = store_file(project_id(root), branch)
   return path_cache
+end
+
+---Store file keyed by the repository path, as written before identity moved to
+---the root commit. Imported once on load so an upgrade keeps comments.
+---@return string|nil
+local function legacy_storage_path()
+  local root, branch = identity()
+  return root and store_file(root, branch) or nil
 end
 
 ---Path of the repository-wide history of comment texts. It is not keyed by
@@ -280,7 +339,17 @@ end
 ---outlives `clear`, so sending or closing a review keeps the history.
 ---@return string|nil
 local function history_path()
-  local root = repo_root or git_line({ "git", "rev-parse", "--show-toplevel" })
+  local root = root_of()
+  if not root then
+    return nil
+  end
+  return string.format("%s/history-%s.json", data_dir, hash(project_id(root)))
+end
+
+---Repository-wide history under the old path key, read once on upgrade.
+---@return string|nil
+local function legacy_history_path()
+  local root = root_of()
   if not root then
     return nil
   end
@@ -289,23 +358,29 @@ end
 
 ---@param path string
 ---@param value table
+---@return boolean written
 local function write_json(path, value)
   pcall(vim.fn.mkdir, vim.fn.fnamemodify(path, ":h"), "p")
   -- Write to a temp file then rename so a crash mid-write cannot corrupt the store.
   local tmp = path .. ".tmp"
   local file = io.open(tmp, "w")
-  if file then
-    file:write(vim.fn.json_encode(value))
-    file:close()
-    os.rename(tmp, path)
+  if not file then
+    return false
   end
+  local ok = file:write(vim.fn.json_encode(value))
+  file:close()
+  if not ok or not os.rename(tmp, path) then
+    return false
+  end
+  return true
 end
 
 local function persist()
   local path = storage_path()
   if path then
-    write_json(path, M.comments)
+    return write_json(path, M.comments)
   end
+  return false
 end
 
 ---History entries with the time each text was last written. Legacy files kept
@@ -313,7 +388,17 @@ end
 ---@return { text: string, at: number }[]
 local function load_history()
   local path = history_path()
-  if not path or vim.fn.filereadable(path) == 0 then
+  if not path then
+    return {}
+  end
+  local imported = false
+  if vim.fn.filereadable(path) == 0 then
+    local legacy = legacy_history_path()
+    if legacy and vim.fn.filereadable(legacy) == 1 then
+      path, imported = legacy, true
+    end
+  end
+  if vim.fn.filereadable(path) == 0 then
     return {}
   end
   local file = io.open(path, "r")
@@ -333,6 +418,11 @@ local function load_history()
       table.insert(out, { text = entry, at = now })
     elseif type(entry) == "table" and type(entry.text) == "string" and entry.text ~= "" then
       table.insert(out, { text = entry.text, at = tonumber(entry.at) or now })
+    end
+  end
+  if imported then
+    if write_json(history_path(), out) then
+      os.rename(path, path .. ".bak")
     end
   end
   return out
@@ -421,7 +511,17 @@ function M.load()
   loaded = true
 
   local path = storage_path()
-  if not path or vim.fn.filereadable(path) == 0 then
+  if not path then
+    return
+  end
+  local imported = false
+  if vim.fn.filereadable(path) == 0 then
+    local legacy = legacy_storage_path()
+    if legacy and vim.fn.filereadable(legacy) == 1 then
+      path, imported = legacy, true
+    end
+  end
+  if vim.fn.filereadable(path) == 0 then
     return
   end
   local file = io.open(path, "r")
@@ -446,6 +546,11 @@ function M.load()
       if n and n > id_counter then
         id_counter = n
       end
+    end
+  end
+  if imported then
+    if persist() then
+      os.rename(path, path .. ".bak")
     end
   end
 end
