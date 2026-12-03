@@ -1,0 +1,21 @@
+name: perm-check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create a draft release with GITHUB_TOKEN
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh api -X POST "repos/$GH_REPO/releases" \
+            -f tag_name=perm-check-temp \
+            -f name=perm-check-temp \
+            -F draft=true
