@@ -27,7 +27,7 @@ local defaults = {
 local config = vim.deepcopy(defaults)
 
 ---Most rows the preview window shows; the rest of the file scrolls.
-local preview_max_rows = 12
+local preview_max_rows = 16
 
 ---Rows copied around the comment when the popup opens. The rest of the file is
 ---copied the first time the preview takes focus, so opening the popup does not
@@ -75,8 +75,8 @@ function M.open(initial_text, callback, history, preview)
   local source_buf = vim.api.nvim_get_current_buf()
   history = history or {}
 
-  local width = math.min(80, math.max(20, vim.o.columns - 4))
-  local height = 8
+  local width = math.min(100, math.max(20, vim.o.columns - 4))
+  local height = 10
   local buf = vim.api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = "wipe"
 

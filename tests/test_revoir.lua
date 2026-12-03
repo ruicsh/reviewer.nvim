@@ -1121,10 +1121,16 @@ local function main()
   eq(vim.api.nvim_win_get_config(preview_win).title[1][1], " src/x.lua:10-11 ", "the preview title names the range")
   eq(vim.bo[preview_buf].modifiable, false, "the preview is read-only")
   eq(vim.bo[preview_buf].filetype, "lua", "the preview takes the file's syntax")
+  -- `18` mirrors popup.lua's `height + 8` reserved rows (input, borders, top).
   eq(
     vim.api.nvim_win_get_config(preview_win).height,
-    math.max(3, math.min(12, vim.o.lines - 16)),
+    math.max(3, math.min(16, vim.o.lines - 18)),
     "the preview window is a viewport, not the whole file"
+  )
+  eq(
+    vim.api.nvim_win_get_config(preview_win).width,
+    math.min(100, math.max(20, vim.o.columns - 4)),
+    "the preview shares the wider popup width"
   )
   local view = vim.api.nvim_win_call(preview_win, function()
     return { vim.fn.line("w0"), vim.fn.line("w$") }
