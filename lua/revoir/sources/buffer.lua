@@ -147,7 +147,9 @@ function M.position(bufnr)
     return nil
   end
   local win = vim.fn.bufwinid(bufnr)
-  if win == -1 then
+  -- bufwinid is the first window showing the buffer, which may be another
+  -- split. A note belongs to the cursor of the window it was invoked from.
+  if win == -1 or vim.api.nvim_win_get_buf(vim.api.nvim_get_current_win()) == bufnr then
     win = vim.api.nvim_get_current_win()
   end
   return {

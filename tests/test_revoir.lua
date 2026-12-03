@@ -11,6 +11,13 @@ local function eq(actual, expected, msg)
   assert(actual == expected, string.format("%s: expected %s, got %s", msg, tostring(expected), tostring(actual)))
 end
 
+---Run a test block in its own scope. `main` is at Lua's 200-local limit, so new
+---test locals must live in a nested function prototype.
+---@param fn function
+local function scoped(fn)
+  fn()
+end
+
 local function main()
   -- A store written under an old plugin name moves into the new directory, and
   -- the old copy goes away, so comments survive a rename. Both earlier names
@@ -862,6 +869,35 @@ local function main()
   vim.api.nvim_win_close(outside_win, true)
   hk.get_windows = saved_windows
 
+  -- `TabClosed` fires for every tab: only the review tab's own close may tear
+  -- the session down. Closing an unrelated tab used to drop the add keymaps.
+  scoped(function()
+    local review_tab = vim.api.nvim_get_current_tabpage()
+    hooks.on_file_changed(review_tab)
+    keymaps.setup_keymaps(review_tab)
+    eq(keymaps.is_attached(cur_buf), true, "the review tab starts with its keys")
+    hooks.on_tab_closed()
+    eq(keymaps.is_attached(cur_buf), true, "closing an unrelated tab keeps the review keys")
+    eq(hooks.get_buffers(), cur_buf, "closing an unrelated tab keeps the session")
+
+    -- Real tabs fire TabEnter, whose deferred _check_session would re-key the
+    -- shared store to the mock's fake root later in the suite. Stub it while
+    -- the tab dance runs so this test only touches the hooks it is about.
+    local revoir = require("revoir")
+    local saved_check_session = revoir._check_session
+    revoir._check_session = function() end
+    vim.cmd("tabnew")
+    local closing_tab = vim.api.nvim_get_current_tabpage()
+    hooks.on_file_changed(closing_tab)
+    keymaps.setup_keymaps(closing_tab)
+    vim.cmd("tabclose")
+    revoir._check_session = saved_check_session
+    eq(hooks.get_buffers(), nil, "closing the review tab tears its session down")
+    eq(keymaps.is_attached(cur_buf), false, "the review keys go with the review tab")
+    hooks.on_file_changed(review_tab)
+    keymaps.setup_keymaps(review_tab)
+  end)
+
   -- The source reports the revision slice of the pane, so a commit review does
   -- not store its comments as working-tree comments.
   hk.get_git_context = function()
@@ -1101,6 +1137,66 @@ local function main()
   eq(#vim.api.nvim_buf_get_extmarks(pane_buf, dim_ns, 0, -1, {}), 0, "the other pane undims on close")
   hooks.panes_for_window = real_panes
   vim.api.nvim_buf_delete(pane_buf, { force = true })
+
+  -- Closing the input outside the mapped keys (:q, :close, another plugin) must
+  -- close the preview and finish the popup, not leave a stale float behind.
+  scoped(function()
+    local wipe_result = "unset"
+    local wipe_before = {}
+    for _, win in ipairs(vim.api.nvim_list_wins()) do
+      wipe_before[win] = true
+    end
+    popup.open(nil, function(text)
+      wipe_result = text or "cancelled"
+    end, {}, { label = "src/x.lua:10", first = 10 })
+    local wipe_input = vim.api.nvim_get_current_win()
+    local wipe_preview
+    for _, win in ipairs(vim.api.nvim_list_wins()) do
+      if not wipe_before[win] and win ~= wipe_input then
+        wipe_preview = win
+      end
+    end
+    assert(wipe_preview, "the popup opens a preview")
+    assert(vim.api.nvim_buf_get_extmarks(source_buf, dim_ns, 0, -1, {})[1], "the code is dimmed")
+    vim.cmd("close")
+    eq(wipe_result, "cancelled", "closing the input finishes the popup")
+    eq(vim.api.nvim_win_is_valid(wipe_preview), false, "closing the input closes the preview")
+    eq(#vim.api.nvim_buf_get_extmarks(source_buf, dim_ns, 0, -1, {}), 0, "closing the input undims the code")
+
+    -- Two open popups on one buffer keep their own dim; closing one must not
+    -- restore the code under the other.
+    local dim_source_win = vim.api.nvim_get_current_win()
+    popup.open(nil, function() end, {}, { label = "src/x.lua:10", first = 10 })
+    local outer_input = vim.api.nvim_get_current_win()
+    eq(#vim.api.nvim_buf_get_extmarks(source_buf, dim_ns, 0, -1, {}), 1, "the first popup dims the code")
+    vim.api.nvim_set_current_win(dim_source_win)
+    popup.open(nil, function() end, {}, { label = "src/x.lua:10", first = 10 })
+    eq(#vim.api.nvim_buf_get_extmarks(source_buf, dim_ns, 0, -1, {}), 2, "the second popup dims it too")
+    popup_keys("<Esc>")
+    eq(#vim.api.nvim_buf_get_extmarks(source_buf, dim_ns, 0, -1, {}), 1, "closing one popup keeps the other's dim")
+    vim.api.nvim_set_current_win(outer_input)
+    popup_keys("<Esc>")
+    eq(#vim.api.nvim_buf_get_extmarks(source_buf, dim_ns, 0, -1, {}), 0, "the last close restores the code")
+
+    -- A file switch in codediff while the popup is open dims the pane buffer that
+    -- replaced the one dimmed at open.
+    local switch_buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(switch_buf, 0, -1, false, { "switched" })
+    local switch_panes = { source_buf }
+    hooks.panes_for_window = function()
+      return switch_panes
+    end
+    popup.open(nil, function() end, {}, { label = "src/x.lua:10", first = 10 })
+    local switch_input = vim.api.nvim_get_current_win()
+    eq(#vim.api.nvim_buf_get_extmarks(switch_buf, dim_ns, 0, -1, {}), 0, "a pane that arrives later starts undimmed")
+    switch_panes = { source_buf, switch_buf }
+    vim.api.nvim_exec_autocmds("User", { pattern = "CodeDiffFileSelect", group = "revoir_dim_" .. switch_input })
+    assert(vim.api.nvim_buf_get_extmarks(switch_buf, dim_ns, 0, -1, {})[1], "a file switch dims the new pane")
+    popup_keys("<Esc>")
+    eq(#vim.api.nvim_buf_get_extmarks(switch_buf, dim_ns, 0, -1, {}), 0, "the switched pane undims with the popup")
+    hooks.panes_for_window = real_panes
+    vim.api.nvim_buf_delete(switch_buf, { force = true })
+  end)
 
   -- The preview takes focus so the whole file can be scrolled, and the toggle
   -- returns to insert mode in the input.
@@ -1368,6 +1464,20 @@ local function main()
   eq(note_position.file, "note.lua", "note path is repository-relative")
   eq(note_position.line, 2, "note line is the cursor line")
   eq(note_position.scope, nil, "a note is a working-tree comment")
+
+  -- A note uses the cursor of the window it was invoked from, even when the
+  -- same file is open in another split.
+  scoped(function()
+    vim.cmd("split")
+    local split_win = vim.api.nvim_get_current_win()
+    vim.api.nvim_win_set_cursor(split_win, { 3, 0 })
+    vim.cmd("wincmd p")
+    vim.api.nvim_win_set_cursor(0, { 2, 0 })
+    eq(buffer_source.position(0).line, 2, "the current split decides the note line")
+    vim.api.nvim_win_close(split_win, true)
+    vim.api.nvim_win_set_cursor(0, { 2, 0 })
+  end)
+
   eq(buffer_source.matches(vim.api.nvim_create_buf(false, true)), false, "a scratch buffer is not a note surface")
 
   local outside_path = vim.fn.tempname() .. ".lua"
@@ -1446,6 +1556,25 @@ local function main()
   require("revoir")._attach_buffer(second_buf)
   eq(store.root(), review_root, "another repository's file keeps the in-flight review")
   eq(store.count(), 1, "the in-flight review keeps its comments")
+
+  -- `:Revoir note` must not re-key the store away from an in-flight review in
+  -- another repository; the note would land in the wrong store.
+  scoped(function()
+    local note_refused = false
+    local saved_note_popup = popup.open
+    popup.open = function()
+      note_refused = true
+    end
+    local review_buf = vim.api.nvim_get_current_buf()
+    vim.api.nvim_set_current_buf(second_buf)
+    vim.cmd("Revoir note")
+    vim.api.nvim_set_current_buf(review_buf)
+    popup.open = saved_note_popup
+    eq(note_refused, false, "a note in another repository is refused while a review is in flight")
+    eq(store.root(), review_root, "the refused note keeps the review's repository")
+    eq(store.count(), 1, "the refused note keeps the review's comments")
+  end)
+
   vim.api.nvim_buf_delete(second_buf, { force = true })
   vim.fn.delete(other_repo, "rf")
 

@@ -134,6 +134,12 @@ function M.note()
   local bufnr = vim.api.nvim_get_current_buf()
   local root = source.repo_root and source.repo_root(bufnr)
   if root then
+    -- A note in another repository must not re-key an in-flight review; same
+    -- guard as `_attach_buffer`. Close or send the review first.
+    if store.count() > 0 and store.root() ~= root then
+      notify("A review is in progress in another repository", vim.log.levels.WARN)
+      return
+    end
     -- The command can run before the buffer's attach: key the store to this
     -- file's repository so the note is not written to the cwd's one.
     store.set_repo(root)

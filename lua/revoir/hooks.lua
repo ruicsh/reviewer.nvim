@@ -396,4 +396,13 @@ function M.on_session_closed()
   require("revoir.keymaps").cleanup_session()
 end
 
+---`TabClosed` fires for every tab. Tear the session down only when its own
+---tab is gone: closing an unrelated tab must not detach a live review.
+function M.on_tab_closed()
+  if current_tabpage and vim.api.nvim_tabpage_is_valid(current_tabpage) then
+    return
+  end
+  M.on_session_closed()
+end
+
 return M

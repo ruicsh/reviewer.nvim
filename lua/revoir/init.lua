@@ -89,7 +89,7 @@ function M.setup(opts)
   vim.api.nvim_create_autocmd("TabClosed", {
     group = augroup,
     callback = function()
-      hooks.on_session_closed()
+      hooks.on_tab_closed()
     end,
   })
 

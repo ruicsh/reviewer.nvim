@@ -193,12 +193,46 @@ function M.open(initial_text, callback, history, preview)
 
   ---Dim the code under the float for as long as the popup is open. `RevoirDim`
   ---overrides the syntax foreground at `dim_priority`, leaving backgrounds (diff
-  ---colours, comment ranges) intact.
+  ---colours, comment ranges) intact. Marks are deleted by id, so two open
+  ---popups dimming the same buffer do not clear each other's dim.
+  local closed = false
   local dimmed = {}
+  local dim_group
   local function restore_dim()
-    for _, target in ipairs(dimmed) do
-      if vim.api.nvim_buf_is_valid(target) then
-        vim.api.nvim_buf_clear_namespace(target, dim_ns, 0, -1)
+    for _, mark in ipairs(dimmed) do
+      if vim.api.nvim_buf_is_valid(mark.buf) then
+        pcall(vim.api.nvim_buf_del_extmark, mark.buf, dim_ns, mark.id)
+      end
+    end
+    dimmed = {}
+    if dim_group then
+      pcall(vim.api.nvim_del_augroup_by_id, dim_group)
+      dim_group = nil
+    end
+  end
+
+  local dim_seen = {}
+  ---Dim the panes `prev_win` belongs to. Re-run when codediff switches files so
+  ---a pane buffer that replaced the dimmed one gets dimmed too.
+  local function dim_panes()
+    if not vim.api.nvim_win_is_valid(prev_win) then
+      return
+    end
+    local ok, targets = pcall(hooks.panes_for_window, prev_win)
+    if not ok then
+      return
+    end
+    for _, target in ipairs(targets) do
+      if not dim_seen[target] and vim.api.nvim_buf_is_valid(target) then
+        dim_seen[target] = true
+        local marked, id = pcall(vim.api.nvim_buf_set_extmark, target, dim_ns, 0, 0, {
+          end_row = vim.api.nvim_buf_line_count(target),
+          hl_group = "RevoirDim",
+          priority = dim_priority,
+        })
+        if marked then
+          table.insert(dimmed, { buf = target, id = id })
+        end
       end
     end
   end
@@ -216,22 +250,13 @@ function M.open(initial_text, callback, history, preview)
   })
 
   if preview_height then
-    local seen = {}
-    for _, target in ipairs(hooks.panes_for_window(prev_win)) do
-      if not seen[target] and vim.api.nvim_buf_is_valid(target) then
-        seen[target] = true
-        table.insert(dimmed, target)
-        vim.api.nvim_buf_set_extmark(target, dim_ns, 0, 0, {
-          end_row = vim.api.nvim_buf_line_count(target),
-          hl_group = "RevoirDim",
-          priority = dim_priority,
-        })
-      end
-    end
-    -- Restore even when the popup is closed without going through `cancel`.
-    -- Registered only now the popup exists: had the open failed, this autocmd
-    -- could never fire and the dim would outlive the popup.
-    vim.api.nvim_create_autocmd("BufWipeout", { buffer = buf, once = true, callback = restore_dim })
+    dim_panes()
+    dim_group = vim.api.nvim_create_augroup("revoir_dim_" .. win, { clear = true })
+    vim.api.nvim_create_autocmd("User", {
+      group = dim_group,
+      pattern = "CodeDiffFileSelect",
+      callback = dim_panes,
+    })
   end
 
   if initial_text and initial_text ~= "" then
@@ -369,6 +394,10 @@ function M.open(initial_text, callback, history, preview)
   end
 
   local function close_window()
+    if closed then
+      return
+    end
+    closed = true
     restore_dim()
     if preview_win and vim.api.nvim_win_is_valid(preview_win) then
       vim.api.nvim_win_close(preview_win, true)
@@ -394,6 +423,22 @@ function M.open(initial_text, callback, history, preview)
     close_window()
     callback(nil)
   end
+
+  -- A close outside the mappings (`:q`, `:close`, another plugin) wipes the
+  -- input buffer. Finish the whole popup then: closing only the dim would
+  -- leave the preview float behind and drop the draft without a word. The
+  -- `closed` guard keeps this from firing for the closes `close_window` does.
+  vim.api.nvim_create_autocmd("BufWipeout", {
+    buffer = buf,
+    once = true,
+    callback = function()
+      if closed then
+        return
+      end
+      close_window()
+      callback(nil)
+    end,
+  })
 
   local function map(key, rhs, desc)
     local lhs = config[key]
