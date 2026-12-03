@@ -16,6 +16,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh api -X POST "repos/$GH_REPO/releases" \
-            -f tag_name=perm-check-temp \
-            -f name=perm-check-temp \
-            -F draft=true
+            -f tag_name=perm-check-temp2 \
+            -f name=perm-check-temp2
