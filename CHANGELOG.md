@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.2.0](https://github.com/ruicsh/revoir.nvim/compare/v2.1.1...v2.2.0) (2026-12-03)
+
+
+### Features
+
+* **popup:** widen the popup and show more preview rows ([c798e2b](https://github.com/ruicsh/revoir.nvim/commit/c798e2b64cf242a9dc49c31d0b4bc2df2ecadd27))
+* **store:** key the store by the repository's first commit ([01d0cf1](https://github.com/ruicsh/revoir.nvim/commit/01d0cf1303d76dd872b430c4fbb3bd72b3162712))
+
+
+### Bug Fixes
+
+* **send:** keep each comment one list item and anchor quoted lines ([14541ab](https://github.com/ruicsh/revoir.nvim/commit/14541abdc560e2de6070229a39b1b2fb53cbc511))
+
 ## [2.1.1](https://github.com/ruicsh/revoir.nvim/compare/v2.1.0...v2.1.1) (2026-12-03)
 
 
