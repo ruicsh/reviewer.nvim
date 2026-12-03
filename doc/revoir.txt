@@ -233,7 +233,7 @@ One JSON store per repository and branch, in
 repository's first commit and `<branch>` is sanitized. Using the first commit
 means a clone, worktree, or moved checkout opens the same store; a repository
 with no commit yet is keyed by its path, and a shallow clone keys by its
-boundary commit until unshallowed. Comments on one branch never show on
+boundary commit. Comments on one branch never show on
 another. A codediff review and a fugitive status review of the same branch share
 the store file. Comment-text history lives beside it in `history-<hash>.json`,
 shared by every branch of the repository. On first load after the key changed,
@@ -266,11 +266,11 @@ content has no file to read back at that path.
 7. SENDING TO SIDEKICK                                    *revoir-send*
 
 |<localleader>s| sends a markdown list. The header says what to do with the
-comments and names the state the line numbers refer to. When several comments
-carry a quote, it also names the quote as the anchor, because an earlier edit
-can move a later line. Each comment is a reference line, its text, the
-reviewed code as a quote, then a blank line. Text and quote are indented three
-spaces so each comment stays one list item: >text
+comments and names the state the line numbers refer to. When a send has more
+than one comment and at least one quote, it also names the quote as the anchor,
+because an earlier edit can move a later line. Each comment is a reference
+line, its text, the reviewed code as a quote, then a blank line. Text and quote
+are indented three spaces so each comment stays one list item: >text
   Comments from a code review (`~` = old side). Apply each one to the code; do
   not review the code.
   Line numbers refer to the reviewed state; match the quoted line, since an

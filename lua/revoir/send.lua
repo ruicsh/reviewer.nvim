@@ -19,10 +19,11 @@ end
 ---Explain `~` only when an old-side comment is present: inline diffs cannot
 ---produce one, and the clause is noise there. The first sentence says what to
 ---do with the list: without it an agent reads the comments as a review request
----and answers with a review instead of changing the code. With several quoted
----comments, name the quote as the anchor: an earlier edit can move the line a
----later reference points at. The rest of the header names the state the line
----numbers refer to, so the agent reads the right tree.
+---and answers with a review instead of changing the code. When more than one
+---comment is sent and any carries a quote, name the quote as the anchor: an
+---earlier edit can move the line a later reference points at. The rest of the
+---header names the state the line numbers refer to, so the agent reads the
+---right tree.
 ---@param all RevoirComment[]
 ---@return string
 local function header(all)
