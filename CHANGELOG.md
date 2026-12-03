@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.1](https://github.com/ruicsh/revoir.nvim/compare/v2.1.0...v2.1.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **comments:** keep adding comments reliable ([e0a4486](https://github.com/ruicsh/revoir.nvim/commit/e0a448667ba46ff002bdf02199246535a2434f8b))
+
 ## [2.1.0](https://github.com/ruicsh/revoir.nvim/compare/v2.0.0...v2.1.0) (2026-12-02)
 
 
