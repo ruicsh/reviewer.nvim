@@ -10,11 +10,18 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - name: Create a draft release with GITHUB_TOKEN
+      - name: Create the v2.1.1 release with GITHUB_TOKEN
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh api -X POST "repos/$GH_REPO/releases" \
-            -f tag_name=perm-check-temp2 \
-            -f name=perm-check-temp2
+          body=$(sed -n '/^## \[2.1.1\]/,/^## \[2.1.0\]/p' CHANGELOG.md | sed '$d')
+          jq -n --arg body "$body" '{
+            tag_name: "v2.1.1",
+            name: "v2.1.1",
+            target_commitish: "f56fe880c3a284b7c37960db7b86c2a521deb481",
+            body: $body,
+            draft: false,
+            prerelease: false
+          }' > release.json
+          gh api -X POST "repos/$GH_REPO/releases" --input release.json
