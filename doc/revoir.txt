@@ -9,7 +9,7 @@ CONTENTS                                                  *revoir-contents*
 4. Review surfaces ................. |revoir-surfaces|
 5. Keymaps ......................... |revoir-keymaps|
 6. Storage ......................... |revoir-storage|
-7. Sending to sidekick ............. |revoir-send|
+7. Sending comments ............... |revoir-send|
 8. Health check .................... |revoir-health|
 
 ================================================================================
@@ -17,7 +17,8 @@ CONTENTS                                                  *revoir-contents*
 
 revoir.nvim is a stripped-down, branch-scoped review layer for
 codediff.nvim and vim-fugitive. Leave inline comments on a diff or note any
-file in the repository, then send them all to sidekick.nvim in one keystroke.
+file in the repository, then send them all to an agent in one keystroke
+(sidekick.nvim by default, or your own `send.sink`).
 
 Features:
 - Inline comments on diff lines, with a floating input popup
@@ -30,7 +31,8 @@ Features:
 - Reuse a past comment text from the popup history
 - Reference another file from the comment popup
 - Comments stored per repository and branch
-- Send every comment to sidekick.nvim as markdown, then clear them
+- Send every comment as markdown, then clear them: to sidekick.nvim or your
+  own `send.sink`
 
 ================================================================================
 2. REQUIREMENTS                                      *revoir-requirements*
@@ -38,7 +40,7 @@ Features:
 - Neovim >= 0.10
 - git
 - codediff.nvim and/or vim-fugitive
-- sidekick.nvim (only for sending)
+- sidekick.nvim (only for sending; not needed with a custom `send.sink`)
 
 No other UI dependency: the comment popup is a plain floating window.
 
@@ -63,8 +65,9 @@ current codediff tab: keys, marks, and comments apply to the active tab's
 session.
 
 sidekick.nvim is optional and loaded on demand: it is only required when
-sending comments. The `optional = true` entries let lazy.nvim load a plugin
-when it is used without force-loading it at startup.
+sending comments without a custom `send.sink`. The `optional = true` entries
+let lazy.nvim load a plugin when it is used without force-loading it at
+startup.
 
 Releases are tagged `vX.Y.Z` and follow semantic versioning. Pin a compatible
 range (`version = "^1.0.0"`) or an exact tag (`tag = "v1.0.0"`) instead of
@@ -75,6 +78,13 @@ Options: >lua
     sidekick = {
       -- sidekick tool that receives the comments; nil = sidekick's current tool
       tool = "claude",
+    },
+    send = {
+      -- Extra header paragraph, or function(default_header) -> header.
+      extra = nil, -- e.g. "Keep changes minimal; add no dependencies."
+      -- Replace sidekick: receives the markdown and calls done once delivered.
+      -- done(true) clears the comments; done(false, err) keeps them.
+      sink = nil, -- e.g. function(md, done) vim.fn.setreg("+", md); done(true) end
     },
     -- Mute the "comment added" style messages and warnings. Errors still show,
     -- so a failed send is never silent.
@@ -100,7 +110,7 @@ Options: >lua
       list_comments = "<localleader>l", -- list comments and jump to one
       next_comment = "]n", -- next comment in the file
       prev_comment = "[n", -- previous comment in the file
-      send_comments = "<localleader>s", -- send to sidekick, then clear
+      send_comments = "<localleader>s", -- send, then clear
       close_review = "<localleader>q", -- clear comments, close the tab
       -- Comment popup only. Set any of them to false to disable it.
       prev_history = "<C-p>", -- older comment
@@ -165,7 +175,7 @@ In a codediff diff or a fugitive status buffer: >text
   <localleader>l   List all comments and jump to one          key: list_comments
   ]n               Next comment                               key: next_comment
   [n               Previous comment                           key: prev_comment
-  <localleader>s   Send all comments to sidekick, then clear  key: send_comments
+  <localleader>s   Send all comments, then clear              key: send_comments
   <localleader>q   Clear comments and close the review tab    key: close_review
 <
 
@@ -257,18 +267,21 @@ stored line number follows inserts and deletes above it and is written on
 typed on.
 
 Each comment also records the text of its first line and the short HEAD it was
-written at. Before sending, revoir.nvim compares that text with the same
-slice; if the line changed, it names the affected comment and asks whether to
-send anyway. Old-side and revision comments carry no excerpt, because their
-content has no file to read back at that path.
+written at. A range records its last line too, and up to 12 of its lines for
+the quote. Before sending, revoir.nvim compares both ends with the same slice;
+if a line changed, it names the affected comment and asks whether to send
+anyway. Old-side and revision comments carry no excerpt, because their content
+has no file to read back at that path.
 
 ================================================================================
-7. SENDING TO SIDEKICK                                    *revoir-send*
+7. SENDING COMMENTS                                       *revoir-send*
 
 |<localleader>s| sends a markdown list. The header says what to do with the
 comments and names the state the line numbers refer to. When a send has more
 than one comment and at least one quote, it also names the quote as the anchor,
-because an earlier edit can move a later line. Each comment is a reference
+because an earlier edit can move a later line. A new-side reference names the
+enclosing function or class when a treesitter parser is available, so the agent
+has a second anchor that survives line drift. Each comment is a reference
 line, its text, the reviewed code as a quote, then a blank line. Text and quote
 are indented three spaces so each comment stays one list item: >text
   Comments from a code review (`~` = old side). Apply each one to the code; do
@@ -276,8 +289,9 @@ are indented three spaces so each comment stays one list item: >text
   Line numbers refer to the reviewed state; match the quoted line, since an
   earlier edit can move a later line.
   Comments were made against HEAD abc1234 on branch main.
+  Keep changes minimal; add no dependencies.
 
-  1. `src/api.ts:23`
+  1. `src/api.ts:23` — `handleRequest`
      endpoint does not handle errors
      > const data = await res.json()
 
@@ -287,9 +301,11 @@ are indented three spaces so each comment stays one list item: >text
   3. `src/api.ts`
      whole file needs a pass
 
-  4. `src/db.ts:8-19`
+  4. `src/db.ts:8-19` — `retry`
      this block duplicates the retry logic
      > if (!retry) throw err
+     > loader.close()
+     > ... (7 more lines)
 
 <
 A `~` before the line number marks the old (left) side of the diff; the header
@@ -298,10 +314,11 @@ since the original pane is not shown. A bare path
 is a file-level comment. `start-end` is a multi-line comment. A scoped comment
 appends its scope, for example `src/api.ts:12 (staged)`.
 Comment text is flattened to one line. The quoted code is the comment's first
-line, and is omitted for a file comment and a blank line. After sending, all
-comments and their inline marks are removed.
+line, or a range's first 12 lines plus a count of what is left out, and is
+omitted for a file comment and a blank line. After sending, all comments and
+their inline marks are removed.
 
-The payload is built as sidekick text, so new-side comments are sent as that
+The sidekick payload is built as sidekick text, so new-side comments are sent as that
 tool's own file reference (`@file#L10-20` for Claude, `@file :L10-L20`
 elsewhere) and expand to the file. Old-side comments keep the `file:~10` form,
 since a reference would point at the current file where that line no longer
@@ -312,6 +329,14 @@ working tree moves they keep the plain form. `conflict:N`, `commit:abc1234`,
 and `rev:a..b` always keep the plain form, because only it names the place the
 line lives.
 
+`send.sink` replaces sidekick with the plain markdown payload, so comments can
+go to a clipboard, another agent CLI, or a pane. The sink calls `done(true)`
+once delivered, or `done(false, err)` to keep the comments; an asynchronous
+sink only clears them when it finishes. `send.extra` adds a paragraph to the
+header, or, as a function that receives the built header, replaces it. With a
+sink configured, sidekick is never loaded and the health check does not warn
+about it.
+
 ================================================================================
 8. HEALTH CHECK                                         *revoir-health*
 
@@ -320,6 +345,7 @@ Run `:checkhealth revoir` after installing or upgrading. It reports:
 - the Neovim version (0.10 or newer)
 - whether `git` is on PATH
 - whether codediff.nvim and vim-fugitive are installed
+- where comments are sent: sidekick.nvim or your configured `send.sink`
 - whether every plugin function revoir calls still exists
 
 revoir reads codediff's lifecycle and fugitive's status buffer, so a plugin

@@ -1,6 +1,6 @@
 # revoir.nvim
 
-Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/codediff.nvim) and [fugitive](https://github.com/tpope/vim-fugitive). Comment inline on a diff or note any file in the repository, then send all comments to [sidekick.nvim](https://github.com/folke/sidekick.nvim) with one key.
+Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/codediff.nvim) and [fugitive](https://github.com/tpope/vim-fugitive). Comment inline on a diff or note any file in the repository, then send all comments to [sidekick.nvim](https://github.com/folke/sidekick.nvim) — or your own sink — with one key.
 
 ![Commenting on a codediff hunk and a line range, scrolling the code preview, inserting a file reference, browsing past comments in the popup, then sending both comments to the sidekick agent pane](assets/demo.gif)
 
@@ -9,7 +9,7 @@ Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/cod
 - Neovim >= 0.10
 - git
 - [codediff.nvim](https://github.com/esmuellert/codediff.nvim) and/or [vim-fugitive](https://github.com/tpope/vim-fugitive)
-- [sidekick.nvim](https://github.com/folke/sidekick.nvim) (send only)
+- [sidekick.nvim](https://github.com/folke/sidekick.nvim) (send only; not needed with a custom `send.sink`)
 
 ## Install
 
@@ -26,7 +26,7 @@ Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/cod
 }
 ```
 
-Load revoir before opening a review surface (`VeryLazy` or `lazy = false`). Keys are buffer-local to the diff and status buffers, and revoir follows the current codediff tab. sidekick.nvim loads on demand and is only needed to send.
+Load revoir before opening a review surface (`VeryLazy` or `lazy = false`). Keys are buffer-local to the diff and status buffers, and revoir follows the current codediff tab. sidekick.nvim loads on demand and is only needed to send when no custom sink is set.
 
 ## Versioning
 
@@ -56,6 +56,14 @@ codediff panes not showing the working tree get the same scopes: `staged`, `comm
 opts = {
   -- sidekick tool that receives the comments; nil = sidekick's current tool
   sidekick = { tool = "claude" },
+  send = {
+    -- Extra header paragraph, or function(default_header) -> header. Use it
+    -- for project conventions the agent should follow.
+    extra = nil, -- e.g. "Keep changes minimal; add no dependencies."
+    -- Replace sidekick: receives the markdown payload and calls done once
+    -- delivered. done(true) clears the comments; done(false, err) keeps them.
+    sink = nil, -- e.g. function(md, done) vim.fn.setreg("+", md); done(true) end
+  },
   -- Mute messages and warnings. Errors still show, so a failed send is never silent.
   silent = false,
   -- Past comment texts for <C-p>/<C-n>. `max_entries = false` removes the cap;
@@ -73,7 +81,7 @@ opts = {
     list_comments = "<localleader>l", -- list comments and jump to one
     next_comment = "]n", -- next comment in the file
     prev_comment = "[n", -- previous comment in the file
-    send_comments = "<localleader>s", -- send to sidekick, then clear
+    send_comments = "<localleader>s", -- send, then clear
     close_review = "<localleader>q", -- clear comments and close the review tab
     -- Comment popup only.
     prev_history = "<C-p>", -- older comment
@@ -95,7 +103,7 @@ opts = {
 | `<localleader>l` | `list_comments`       | List all comments and jump to one                            |
 | `]n`             | `next_comment`        | Next comment                                                 |
 | `[n`             | `prev_comment`        | Previous comment                                             |
-| `<localleader>s` | `send_comments`       | Send all comments to sidekick, then clear them               |
+| `<localleader>s` | `send_comments`       | Send all comments, then clear them                           |
 | `<localleader>q` | `close_review`        | Clear comments and close the review tab                      |
 | `<C-p>`           | `prev_history`        | Popup: insert an older past comment                          |
 | `<C-n>`           | `next_history`        | Popup: move forward and restore the draft                    |
@@ -122,18 +130,19 @@ Identity is `file`, `line`, `side`, `scope`; `scope` names the slice: empty (wor
 
 In an ordinary file buffer the note's stored line follows inserts and deletes above it and is written on `:write`, so the payload names the line it sits on, not the line it was typed on.
 
-Each comment records its first line's text and the short HEAD. Before sending, revoir compares it against the same slice and prompts if the line changed. Old-side and revision comments carry no excerpt.
+Each comment records its first line's text and the short HEAD. A range records its last line and up to 12 of its lines for the quote. Before sending, revoir compares the ends against the same slice and prompts if a line changed. Old-side and revision comments carry no excerpt.
 
 ## Send format
 
-`<localleader>s` sends a markdown list: a header naming the state and what to do, then each comment's reference line, text, quoted code, and a blank line. Text and quote are indented three spaces so each comment stays one list item. When a send carries a quote and more than one comment, the header also names the quote as the anchor, since an earlier edit can move a later line.
+`<localleader>s` sends a markdown list: a header naming the state and what to do, then each comment's reference line, text, quoted code, and a blank line. Text and quote are indented three spaces so each comment stays one list item. When a send carries a quote and more than one comment, the header also names the quote as the anchor, since an earlier edit can move a later line. A new-side reference also names the enclosing function or class when a treesitter parser is available, so the agent has a second anchor that survives line drift.
 
 ```
 Comments from a code review (`~` = old side). Apply each one to the code; do not review the code.
 Line numbers refer to the reviewed state; match the quoted line, since an earlier edit can move a later line.
 Comments were made against HEAD abc1234 on branch main.
+Keep changes minimal; add no dependencies.
 
-1. `src/api.ts:23`
+1. `src/api.ts:23` — `handleRequest`
    endpoint does not handle errors
    > const data = await res.json()
 
@@ -143,15 +152,19 @@ Comments were made against HEAD abc1234 on branch main.
 3. `src/api.ts`
    whole file needs a pass
 
-4. `src/db.ts:8-19`
+4. `src/db.ts:8-19` — `retry`
    this block duplicates the retry logic
    > if (!retry) throw err
+   > loader.close()
+   > ... (7 more lines)
 
 ```
 
-`~` marks the old (left) side, named in the header only when present; inline diffs never produce it. A bare path is file-level; `start-end` is multi-line; text is flattened to one line. Sending removes comments and marks.
+`~` marks the old (left) side, named in the header only when present; inline diffs never produce it. A bare path is file-level; `start-end` is multi-line; text is flattened to one line. A range quotes its first 12 lines and says how many it leaves out. Sending removes comments and marks.
 
-The payload uses sidekick references: new-side comments expand to a file reference (`@file#L10-20` for Claude, `@file :L10-L20` elsewhere). Old-side keeps `file:~10`, since the line no longer exists in the current file. `unstaged` and `untracked` keep the reference (their content is the working tree); `staged` keeps it while the file has no unstaged edits, else plain. `conflict:N`, `commit:`, `rev:` are always plain.
+`sink` replaces sidekick with the plain markdown payload above, so comments can go to a clipboard, another agent CLI, or a pane. It calls `done(true)` once delivered, or `done(false, err)` to keep the comments; an asynchronous sink clears them only when it finishes. `extra` adds a paragraph to the header, or, as a function receiving the built header, replaces it. With a sink configured, sidekick is never loaded.
+
+For the sidekick path, new-side comments expand to a file reference (`@file#L10-20` for Claude, `@file :L10-L20` elsewhere). Old-side keeps `file:~10`, since the line no longer exists in the current file. `unstaged` and `untracked` keep the reference (their content is the working tree); `staged` keeps it while the file has no unstaged edits, else plain. `conflict:N`, `commit:`, `rev:` are always plain.
 
 ## Health check
 
