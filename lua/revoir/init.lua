@@ -15,7 +15,7 @@ local initialized = false
 local resize_timer
 
 ---Attach revoir to codediff sessions and fugitive status buffers.
----@param opts? { sidekick?: { tool?: string }, keys?: RevoirKeys, history?: { max_entries?: number|false, ttl?: number|false|string }, reference?: fun(cb: fun(file: string|nil))|false, silent?: boolean } `sidekick.tool` is the sidekick tool that receives sent comments; nil keeps sidekick's current tool. `keys` overrides the buffer-local keymaps. `history` sets how many past comment texts the popup keeps and for how long. `reference` replaces the `vim.ui.select` file picker used by the popup's reference key; it calls `cb` with a repository-relative file path, or nil when cancelled. Set it to `false` to turn the action off. `silent` mutes info and warning messages; errors still show.
+---@param opts? { sidekick?: { tool?: string }, send?: RevoirSendOpts, keys?: RevoirKeys, history?: { max_entries?: number|false, ttl?: number|false|string }, reference?: fun(cb: fun(file: string|nil))|false, silent?: boolean } `sidekick.tool` is the sidekick tool that receives sent comments; nil keeps sidekick's current tool. `send.extra` adds to the payload header, and `send.sink` replaces sidekick with a function that receives the markdown. `keys` overrides the buffer-local keymaps. `history` sets how many past comment texts the popup keeps and for how long. `reference` replaces the `vim.ui.select` file picker used by the popup's reference key; it calls `cb` with a repository-relative file path, or nil when cancelled. Set it to `false` to turn the action off. `silent` mutes info and warning messages; errors still show.
 function M.setup(opts)
   -- plugin/revoir.lua calls setup() with no opts after the user's config has
   -- already called setup(opts); skip it so the user's config is not reset.
@@ -24,7 +24,11 @@ function M.setup(opts)
   end
 
   notify.setup(opts)
-  send.setup(opts and opts.sidekick)
+  send.setup({
+    tool = opts and opts.sidekick and opts.sidekick.tool,
+    extra = opts and opts.send and opts.send.extra,
+    sink = opts and opts.send and opts.send.sink,
+  })
   keymaps.setup(opts and opts.keys)
   popup.setup(opts and opts.keys)
   reference.setup(opts and opts.reference)

@@ -101,6 +101,10 @@ end
 ---  nil for a file comment, an old-side line, and a scope with no file to read.
 ---  `send` compares it against the same slice before sending to catch a line
 ---  that moved, so the agent never applies a comment to different code.
+---@field block? string[] a range's lines when it was written, capped at
+---  `quote_limit`; `send` quotes them so the agent can match the whole block.
+---@field last_excerpt? string text of a range's last line when it was written;
+---  `send` compares it too, so drift at either end is noticed.
 ---@field head? string short HEAD the comment was written against
 
 ---@type table<string, RevoirComment[]>
@@ -221,13 +225,18 @@ function M.branch()
   return branch_of(root)
 end
 
+---Most lines of a range kept as its quoted block. A longer range still records
+---its last line, so drift is caught at both ends, but the payload quotes only
+---the start instead of pasting the whole block.
+local quote_limit = 12
+
 ---Scopes whose line text can be read back: the working tree, and the index when
 ---it is a diff's new side. A commit, revision range, conflict stage, and every
 ---old-side line name content that has no file at this path now, so they carry no
 ---excerpt and are never checked for drift.
 ---@param scope string|nil
 ---@return boolean
-local function readable_scope(scope)
+function M.readable_scope(scope)
   return scope == nil or scope == "" or scope == "unstaged" or scope == "untracked" or scope == "staged"
 end
 
@@ -263,17 +272,6 @@ function M.lines(file, scope)
     out[i] = text_line:gsub("\r$", "")
   end
   return out
-end
-
----Text of `line` in the slice `scope` refers to, or nil when it cannot be read:
----a deleted file or a line past the end.
----@param file string
----@param line number
----@param scope? string
----@return string|nil
-function M.line_text(file, line, scope)
-  local lines = M.lines(file, scope)
-  return lines and lines[line] or nil
 end
 
 ---Repository root the store is keyed to, resolving the cwd when the caller set
@@ -575,10 +573,20 @@ function M.add(file, line, text, side, end_line, scope)
     text = text,
   }
   -- Capture the anchor now: only a new-side line over the working tree or the
-  -- index can be read back later, and only the first line of a range is needed
-  -- to notice that the code moved.
-  if line > 0 and comment.side == "new" and readable_scope(scope) then
-    comment.excerpt = M.line_text(file, line, scope)
+  -- index can be read back later. A range records its first and last line, so
+  -- drift at either end is noticed, and the lines the payload quotes.
+  if line > 0 and comment.side == "new" and M.readable_scope(scope) then
+    local lines = M.lines(file, scope)
+    if lines then
+      comment.excerpt = lines[line]
+      if comment.end_line then
+        comment.last_excerpt = lines[comment.end_line]
+        comment.block = {}
+        for i = line, math.min(comment.end_line, line + quote_limit - 1) do
+          table.insert(comment.block, lines[i] or "")
+        end
+      end
+    end
   end
   comment.head = M.head()
   table.insert(M.comments[file], comment)
@@ -707,6 +715,35 @@ function M.delete(id)
     end
   end
   return false
+end
+
+---Delete several comments in one pass. A send is a snapshot, so its completion
+---removes exactly the ids it sent and keeps anything written in the meantime.
+---Writes once, or removes the store file when nothing is left, as `clear` does.
+---@param ids table<string, boolean>
+---@return number removed
+function M.delete_many(ids)
+  local removed = 0
+  for file, list in pairs(M.comments) do
+    for i = #list, 1, -1 do
+      if ids[list[i].id] then
+        table.remove(list, i)
+        removed = removed + 1
+      end
+    end
+    if #list == 0 then
+      M.comments[file] = nil
+    end
+  end
+  if removed == 0 then
+    return 0
+  end
+  if next(M.comments) == nil then
+    M.clear()
+  else
+    persist()
+  end
+  return removed
 end
 
 ---@return RevoirComment[]

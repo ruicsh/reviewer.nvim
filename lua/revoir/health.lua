@@ -164,6 +164,11 @@ end
 
 ---@param out table
 local function sidekick_check(out)
+  if require("revoir.send").has_sink() then
+    out.start("send sink")
+    out.ok("a custom send sink is configured; sidekick.nvim is not required")
+    return
+  end
   out.start("sidekick.nvim (send)")
   local ok, cli = pcall(require, "sidekick.cli")
   if not ok then

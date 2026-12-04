@@ -295,4 +295,31 @@ function M.clear_all()
   end
 end
 
+---Redraw every surface that shows comments. Used after removing a subset of
+---them, where clearing the namespace would also drop the marks of comments
+---that are still stored. Each surface re-renders from the store, so a missing
+---source degrades to no redraw instead of an error.
+function M.refresh_all()
+  local ok, hooks = pcall(require, "revoir.hooks")
+  if ok then
+    local ok_scope, scope = pcall(hooks.current_scope)
+    if ok_scope then
+      pcall(M.refresh, scope)
+    end
+  end
+  local ok_f, fugitive = pcall(require, "revoir.sources.fugitive")
+  local ok_b, buffer = pcall(require, "revoir.sources.buffer")
+  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_valid(bufnr) and vim.api.nvim_buf_is_loaded(bufnr) then
+      if ok_f and fugitive.matches(bufnr) then
+        pcall(fugitive.refresh, bufnr)
+      elseif ok_b and buffer.matches(bufnr) and not vim.bo[bufnr].modified then
+        -- A modified buffer's anchors are ahead of its stored lines, so a
+        -- redraw would place the boxes on the old line; `attach` waits too.
+        pcall(buffer.refresh, bufnr)
+      end
+    end
+  end
+end
+
 return M

@@ -611,8 +611,8 @@ local function main()
   git("add", "staged-anchor.lua")
   eq(#send.find_drifted(store.get_all()), 1, "a rewritten index line is drifted")
 
-  -- A range is anchored by its first line, and the prompt says so instead of
-  -- implying the whole range was re-checked.
+  -- A range is compared at both ends, and the prompt says so instead of
+  -- implying the middle lines were re-checked too.
   vim.fn.writefile({ "range one", "range two" }, repo .. "/range-anchor.lua")
   store.add("range-anchor.lua", 1, "range note", "new", 2)
   vim.fn.writefile({ "RANGE one", "range two" }, repo .. "/range-anchor.lua")
@@ -622,10 +622,93 @@ local function main()
   end
   send.to_sidekick()
   vim.fn.confirm = orig_confirm
+  assert(asked and asked:find("compared at both ends", 1, true), "a drifted range explains which lines are compared")
+  store.clear()
+
+  -- A range quotes its whole block, so the agent can match more than its first
+  -- line, and drift at either end is noticed.
+  vim.fn.writefile({ "block one", "block two", "block three" }, repo .. "/block.lua")
+  local block = store.add("block.lua", 1, "block note", "new", 3)
+  eq(block.excerpt, "block one", "a range excerpt is its first line")
+  eq(block.last_excerpt, "block three", "a range records its last line")
+  assert(#block.block == 3, "a range keeps its lines for the quote")
+  local block_md = send.generate_markdown()
   assert(
-    asked and asked:find("first line of a multi-line comment", 1, true),
-    "a drifted range explains which line is compared"
+    block_md:find("\n   > block one\n   > block two\n   > block three\n", 1, true),
+    "a range quotes every line it covers"
   )
+  vim.fn.writefile({ "block one", "block two", "BLOCK three" }, repo .. "/block.lua")
+  eq(#send.find_drifted(store.get_all()), 1, "drift at the end of a range is noticed")
+  store.clear()
+
+  -- A long range caps the quote and says how much it leaves out.
+  local many = {}
+  for i = 1, 20 do
+    many[i] = "line " .. i
+  end
+  vim.fn.writefile(many, repo .. "/long.lua")
+  local long = store.add("long.lua", 1, "long range", "new", 20)
+  eq(#long.block, 12, "the quoted block is capped")
+  assert(send.generate_markdown():find("> ... (8 more lines)", 1, true), "a long range says how much it omits")
+  store.clear()
+
+  -- The reference names the enclosing symbol, a second anchor that survives
+  -- line drift. A line outside any function adds nothing.
+  vim.fn.writefile({
+    "local M = {}",
+    "",
+    "function M.handle(req)",
+    "  return req",
+    "end",
+    "",
+    "return M",
+  }, repo .. "/symbols.lua")
+  store.add("symbols.lua", 4, "no error handling")
+  assert(
+    send.generate_markdown():find("`symbols.lua:4` — `M.handle`", 1, true),
+    "the reference names the enclosing function"
+  )
+  store.add("symbols.lua", 1, "top level note")
+  assert(not send.generate_markdown():find("`symbols.lua:1` — `", 1, true), "a line outside a symbol adds no name")
+
+  -- Each file is read and parsed once per send, not once per comment.
+  local parse_calls = 0
+  local real_parser = vim.treesitter.get_string_parser
+  vim.treesitter.get_string_parser = function(...)
+    parse_calls = parse_calls + 1
+    return real_parser(...)
+  end
+  store.add("symbols.lua", 4, "first")
+  store.add("symbols.lua", 5, "second")
+  send.generate_markdown()
+  eq(parse_calls, 1, "one parse per file per send")
+  vim.treesitter.get_string_parser = real_parser
+  store.clear()
+
+  -- The header can be extended for project conventions, by string or function,
+  -- and a broken hook falls back to the default instead of failing the send.
+  store.add("src/a.lua", 1, "extra")
+  send.setup({ extra = "Keep changes under 20 lines." })
+  assert(
+    send.generate_markdown():find("\nKeep changes under 20 lines.\n", 1, true),
+    "a string extra is its own header line"
+  )
+  send.setup({
+    extra = function(default)
+      return (default:gsub("Apply each one", "Apply exactly one"))
+    end,
+  })
+  assert(send.generate_markdown():find("Apply exactly one", 1, true), "a function extra owns the whole header")
+  send.setup({
+    extra = function()
+      error("bad config")
+    end,
+  })
+  assert(
+    send.generate_markdown():find("Apply each one to the code", 1, true),
+    "a broken extra keeps the default header"
+  )
+  send.setup({})
   store.clear()
 
   -- Without sidekick's location context, positions fall back to the plain form.
@@ -683,6 +766,73 @@ local function main()
   store.add("src/a.lua", 1, "nested option")
   send.to_sidekick()
   eq(sent_opts.name, "claude", "setup forwards sidekick.tool")
+
+  -- A custom sink receives the markdown and decides when the send is done:
+  -- comments clear once it reports success, and stay while it is pending or
+  -- after it fails.
+  local sink_text, sink_done
+  require("revoir").setup({
+    send = {
+      sink = function(payload, done)
+        sink_text = payload
+        sink_done = done
+      end,
+    },
+  })
+  store.add("src/a.lua", 4, "sink note")
+  send.to_sidekick()
+  assert(sink_text and sink_text:find("sink note", 1, true), "the sink receives the markdown payload")
+  eq(store.count(), 1, "an unfinished sink keeps the comments")
+  sink_done(true)
+  eq(store.count(), 0, "the sink's success clears the comments")
+
+  store.add("src/a.lua", 4, "sink retry")
+  send.to_sidekick()
+  sink_done(false, "no pane")
+  eq(store.count(), 1, "a failed sink keeps the comments")
+  store.clear()
+
+  -- A comment written while an async sink is still running survives when it
+  -- finishes: only the snapshot that was sent is removed.
+  store.add("src/a.lua", 1, "in flight")
+  send.to_sidekick()
+  store.add("src/a.lua", 2, "written meanwhile")
+  sink_done(true)
+  eq(store.count(), 1, "a comment written during an async send survives")
+  eq(store.get_all()[1].text, "written meanwhile", "the sent snapshot is the one removed")
+  store.clear()
+
+  -- A sink that returns false without calling done is a failure, not a no-op.
+  require("revoir").setup({
+    send = {
+      sink = function()
+        return false
+      end,
+    },
+  })
+  store.add("src/a.lua", 4, "sink false")
+  send.to_sidekick()
+  eq(store.count(), 1, "a sink that returns false keeps the comments")
+  store.clear()
+
+  -- A sink that throws is reported as a failed send, not left half-done.
+  require("revoir").setup({
+    send = {
+      sink = function()
+        error("boom")
+      end,
+    },
+  })
+  store.add("src/a.lua", 4, "sink boom")
+  send.to_sidekick()
+  eq(store.count(), 1, "a throwing sink keeps the comments")
+  store.clear()
+  require("revoir").setup({})
+  package.loaded["sidekick.cli"] = {
+    send = function(o)
+      sent_opts = o
+    end,
+  }
 
   -- Keymap options override defaults, keep unset defaults, and `false`
   -- disables an action. Stub the codediff lifecycle the keymapper reads, as an
