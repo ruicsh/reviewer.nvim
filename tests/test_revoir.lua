@@ -1801,6 +1801,116 @@ local function main()
     vim.cmd("bwipeout!")
   end)
 
+  -- A visual-mode mapping that runs `<cmd>Revoir note<cr>` passes no command
+  -- range, so the handler must read the live selection instead of the cursor.
+  scoped(function()
+    local visual_path = repo .. "/visual-note.lua"
+    vim.fn.writefile({ "one", "two", "three", "four" }, visual_path)
+    vim.cmd("edit " .. vim.fn.fnameescape(visual_path))
+    vim.wait(100)
+    popup.open = function(_, callback)
+      callback("from visual")
+    end
+    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("V2j", true, false, true), "x", false)
+    require("revoir")._command({ "note" })
+    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Esc>", true, false, true), "x", false)
+    popup.open = note_popup
+    local visual_note = store.get_at_line("visual-note.lua", 1, "new")
+    assert(visual_note, "a visual mapping adds a range note")
+    eq(visual_note.end_line, 3, "the note spans the visual selection")
+    store.delete(visual_note.id)
+    vim.cmd("bwipeout!")
+  end)
+
+  -- A range that overlaps an existing note edits it and covers the union of
+  -- both ranges: a note surface has no delete key, so a selection must never be
+  -- refused with no way out.
+  scoped(function()
+    local overlap_path = repo .. "/overlap-note.lua"
+    vim.fn.writefile({ "one", "two", "three", "four", "five" }, overlap_path)
+    vim.cmd("edit " .. vim.fn.fnameescape(overlap_path))
+    vim.wait(100)
+    assert(store.add("overlap-note.lua", 3, "old text", "new", 4), "seeded the overlapping note")
+    local initial
+    popup.open = function(text, callback)
+      initial = text
+      callback("new text")
+    end
+    vim.cmd("2,5Revoir note")
+    popup.open = note_popup
+    eq(initial, "old text", "the popup shows the note the selection overlaps")
+    eq(store.get_at_line("overlap-note.lua", 1, "new"), nil, "the old note is gone")
+    local merged = store.get_at_line("overlap-note.lua", 2, "new")
+    assert(merged, "the overlapping note is replaced")
+    eq(merged.end_line, 5, "the note covers the union of both ranges")
+    eq(merged.text, "new text", "the edited text is stored")
+    eq(store.count(), 1, "the replaced note is not duplicated")
+    store.delete(merged.id)
+    vim.cmd("bwipeout!")
+  end)
+
+  -- `:Revoir clear` discards this branch's notes without sending and leaves the
+  -- buffer open.
+  scoped(function()
+    local clear_path = repo .. "/clear-note.lua"
+    vim.fn.writefile({ "one", "two" }, clear_path)
+    vim.cmd("edit " .. vim.fn.fnameescape(clear_path))
+    vim.wait(100)
+    assert(store.add("clear-note.lua", 2, "discard me"), "seeded a note to clear")
+    vim.cmd("Revoir clear")
+    eq(store.count(), 0, "clear drops every stored comment")
+    eq(store.get_at_line("clear-note.lua", 2, "new"), nil, "clear removes the note")
+    vim.cmd("bwipeout!")
+  end)
+
+  -- `:Revoir file` adds a file-level comment from a buffer with no review keys,
+  -- and reopens it for editing on the next call.
+  scoped(function()
+    local file_path = repo .. "/file-note.lua"
+    vim.fn.writefile({ "one", "two" }, file_path)
+    vim.cmd("edit " .. vim.fn.fnameescape(file_path))
+    vim.wait(100)
+    popup.open = function(_, callback)
+      callback("about the whole file")
+    end
+    vim.cmd("Revoir file")
+    local file_note = store.get_file_comment("file-note.lua", nil)
+    assert(file_note, "the command adds a file-level note")
+    eq(file_note.line, 0, "a file-level note has line 0")
+    eq(file_note.text, "about the whole file", "file note text")
+    popup.open = function(initial, callback)
+      eq(initial, "about the whole file", "the command reopens the file note")
+      callback("still about the file")
+    end
+    vim.cmd("Revoir file")
+    popup.open = note_popup
+    eq(store.get_file_comment("file-note.lua", nil).text, "still about the file", "the file note is updated")
+    store.delete(store.get_file_comment("file-note.lua", nil).id)
+    vim.cmd("bwipeout!")
+  end)
+
+  -- The commands degrade safely with no review surface: clear drops the loaded
+  -- store, and file warns instead of writing.
+  scoped(function()
+    local scratch = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_set_current_buf(scratch)
+    assert(store.add("scratch-note.lua", 1, "orphan"), "seeded a note")
+    vim.cmd("Revoir clear")
+    eq(store.count(), 0, "clear drops the loaded store with no source")
+
+    local file_warnings = {}
+    local saved_notify = vim.notify
+    vim.notify = function(msg)
+      table.insert(file_warnings, msg)
+    end
+    vim.cmd("Revoir file")
+    vim.notify = saved_notify
+    eq(#file_warnings, 1, "file warns outside a review surface")
+    assert(file_warnings[1]:find("Could not determine file", 1, true), "the warning names the failure")
+    eq(store.count(), 0, "file writes nothing outside a review surface")
+    vim.api.nvim_buf_delete(scratch, { force = true })
+  end)
+
   -- Opening an explorer session leaves the cursor in the file list; revoir
   -- only moves into the diff pane when no panel owns the focus.
   local pane = vim.api.nvim_get_current_win()

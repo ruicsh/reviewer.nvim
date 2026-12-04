@@ -186,11 +186,11 @@ function M.setup(opts)
   end, {
     nargs = "+",
     range = true,
-    desc = "Add a review note at the cursor line or selection, or send the comments",
+    desc = "Add a review note or file comment, send the comments, or clear them",
     complete = function(arglead)
       return vim.tbl_filter(function(name)
         return name:find("^" .. vim.pesc(arglead)) ~= nil
-      end, { "note", "send" })
+      end, { "note", "file", "send", "clear" })
     end,
   })
 
@@ -206,12 +206,23 @@ function M._command(fargs, range)
     require("revoir.comments").note(range and range[1], range and range[2])
     return
   end
+  if fargs[1] == "file" then
+    require("revoir.comments").file_comment()
+    return
+  end
   if fargs[1] == "send" then
     send.to_sidekick()
     return
   end
-  notify(
-    string.format("Unknown :Revoir subcommand %q; use :Revoir note or :Revoir send", fargs[1] or ""),
+  if fargs[1] == "clear" then
+    M.clear()
+    return
+  end
+  notify.notify(
+    string.format(
+      "Unknown :Revoir subcommand %q; use :Revoir note, :Revoir file, :Revoir send, or :Revoir clear",
+      fargs[1] or ""
+    ),
     vim.log.levels.WARN
   )
 end
@@ -306,6 +317,32 @@ function M._on_file_select()
   store.load()
   hooks.on_file_changed(tabpage)
   keymaps.setup_keymaps(tabpage)
+end
+
+---Discard every comment for the current branch without sending. The review
+---surface stays open; the `close_review` key also closes a codediff tab.
+function M.clear()
+  local ok, sources = pcall(require, "revoir.sources")
+  local source = ok and sources.resolve() or nil
+  if source and source.repo_root then
+    local root = source.repo_root(vim.api.nvim_get_current_buf())
+    if root then
+      -- Clear the repository of the buffer in view, not whichever review was
+      -- loaded last. An in-flight review in another repository stays on disk
+      -- until its own buffer runs clear.
+      store.set_repo(root)
+      store.load()
+    end
+  end
+  local count = store.count()
+  store.clear()
+  marks.clear_all()
+  if count > 0 then
+    local noun = count == 1 and "comment" or "comments"
+    notify.notify(string.format("Cleared %d %s", count, noun), vim.log.levels.INFO)
+  else
+    notify.notify("No comments to clear", vim.log.levels.INFO)
+  end
 end
 
 ---Close the review: drop every comment for this branch and close the tab. A

@@ -28,7 +28,7 @@ Features:
 - Notes on any line or range of any file in the repository (`:Revoir note`,
   `:'<,'>Revoir note`)
 - Multi-line comments on a visual selection
-- File-level comments
+- File-level comments (`:Revoir file`)
 - Reuse a past comment text from the popup history
 - Reference another file from the comment popup
 - Comments stored per repository and branch
@@ -158,9 +158,11 @@ any file buffer (`:Revoir note`) ~
   diff comment on the same line. Its line is anchored with an extmark:
   inserting or deleting lines above it moves the note, and |:write| records the
   new line number. Running the command on a line that already has a note edits
-  it. Notes appear in |]n|, the comment list, and the send payload like any
-  other comment. Normal buffers get no review keys, so send from one with
-  `:Revoir send`.
+  it; a selection that overlaps one note edits it and covers both ranges. Notes
+  appear in |]n|, the comment list, and the send payload like any other comment.
+  Normal buffers get no review keys, so `:Revoir file` adds or edits a
+  file-level comment, `:Revoir send` sends, and `:Revoir clear` discards without
+  sending.
 
 A source only has to map a buffer to `{ file, line, side, scope }`; the store,
 the popup, the marks, and the send payload are shared. Forge review plugins
@@ -195,9 +197,12 @@ buffer `close_review` clears the comments and detaches the keys; it does not
 close the tab you opened it in.
 
 In an ordinary file buffer use `:Revoir note` to add or edit a note on the
-cursor line, and `:Revoir send` to send the stored comments. Select lines and
-run `:'<,'>Revoir note` to note the range. They are commands, not keymaps, so
-no normal-mode binding is added outside a review surface.
+cursor line, `:Revoir file` for a file-level comment, `:Revoir send` to send the
+stored comments, and `:Revoir clear` to discard them without sending. Select
+lines and run `:'<,'>Revoir note` to note the range; a visual-mode mapping that
+runs `:Revoir note` notes the live selection without the explicit range. They
+are commands, not keymaps, so no normal-mode binding is added outside a review
+surface.
 
 The `add_comment` key also works in visual mode: select lines, then press it to
 comment on the whole range. Ranges are line-based, so a character-wise
@@ -281,7 +286,8 @@ has no file to read back at that path.
 7. SENDING COMMENTS                                       *revoir-send*
 
 |<localleader>s| sends a markdown list; `:Revoir send` does the same from a
-buffer where no review keymap is installed. The header says what to do with the
+buffer where no review keymap is installed. To discard the comments instead of
+sending, run `:Revoir clear`. The header says what to do with the
 comments and names the state the line numbers refer to. When a send has more
 than one comment and at least one quote, it also names the quote as the anchor,
 because an earlier edit can move a later line. A new-side reference names the

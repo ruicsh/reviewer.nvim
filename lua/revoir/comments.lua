@@ -116,10 +116,36 @@ function M.add_at_cursor()
   end, store.history(), preview(label_at(pos), vim.api.nvim_win_get_cursor(0)[1]))
 end
 
+---Key the store to the buffer's repository before a note-surface command writes.
+---A review in another repository must not be re-keyed; same guard as
+---`_attach_buffer`. Returns false when the write must be refused.
+---@param source RevoirSource
+---@param bufnr number
+---@return boolean
+local function prepare_note_surface(source, bufnr)
+  if not source.note_surface then
+    return true
+  end
+  local root = source.repo_root and source.repo_root(bufnr)
+  if not root then
+    return true
+  end
+  if store.count() > 0 and store.root() ~= root then
+    notify("A review is in progress in another repository", vim.log.levels.WARN)
+    return false
+  end
+  -- The command can run before the buffer's attach: key the store to this
+  -- file's repository so the note is not written to the cwd's one.
+  store.set_repo(root)
+  store.load()
+  return true
+end
+
 ---Add a note on the cursor line or a line range, or edit the note on the cursor
 ---line. The command entry point for files outside a diff: a normal buffer has no
 ---review keys, so `:Revoir note` is how a helper elsewhere gets a comment. A
----range from `:'<,'>Revoir note` notes those lines; the no-range form edits.
+---command range or a live visual selection notes those lines; otherwise it edits
+---the note under the cursor.
 ---@param first? number 1-based first line of the range
 ---@param last? number 1-based last line of the range
 function M.note(first, last)
@@ -130,20 +156,19 @@ function M.note(first, last)
   end
 
   local bufnr = vim.api.nvim_get_current_buf()
-  if source.note_surface then
-    local root = source.repo_root and source.repo_root(bufnr)
-    if root then
-      -- A note in another repository must not re-key an in-flight review; same
-      -- guard as `_attach_buffer`. Close or send the review first.
-      if store.count() > 0 and store.root() ~= root then
-        notify("A review is in progress in another repository", vim.log.levels.WARN)
-        return
-      end
-      -- The command can run before the buffer's attach: key the store to this
-      -- file's repository so the note is not written to the cwd's one.
-      store.set_repo(root)
-      store.load()
+
+  -- A visual-mode `<cmd>` mapping runs the command with no range, so read the
+  -- active selection here. Only a live selection counts: a stale `'<`/`'>`
+  -- must not turn a plain `:Revoir note` into a range note.
+  if not first and vim.fn.mode():find("^[vV\22]") then
+    local start_row, end_row = M._visual_range()
+    if start_row and end_row and end_row > start_row then
+      first, last = start_row, end_row
     end
+  end
+
+  if not prepare_note_surface(source, bufnr) then
+    return
   end
 
   if first then
@@ -238,11 +263,49 @@ function M.add_range(first, last)
     file, line, end_line, side, scope = pos.file, start_row, end_row, pos.side, pos.scope
   end
 
+  local existing
   for lnum = line, end_line do
-    if store.get_at_line(file, lnum, side, scope) then
-      notify("Comment already exists in this range", vim.log.levels.WARN)
-      return
+    local comment = store.get_at_line(file, lnum, side, scope)
+    if comment then
+      if existing and existing.id ~= comment.id then
+        if source and source.note_surface then
+          notify("Several notes cover this selection; edit them one at a time", vim.log.levels.ERROR)
+        else
+          notify("Comment already exists in this range", vim.log.levels.WARN)
+        end
+        return
+      end
+      existing = comment
     end
+  end
+
+  -- A note surface has no delete key, and `:Revoir note` edits the note under
+  -- the cursor. A selection that overlaps one note edits it too, covering the
+  -- union of both ranges, so a note is never blocked without a way out.
+  if existing and source and source.note_surface then
+    local merged_line = math.min(line, existing.line)
+    local merged_end = math.max(end_line, existing.end_line or existing.line)
+    local merged_label = location.format({
+      file = file,
+      line = merged_line,
+      end_line = merged_end,
+      side = side,
+      scope = scope,
+    })
+    popup.open(existing.text, function(text)
+      if text then
+        store.delete(existing.id)
+        store.add(file, merged_line, text, side, merged_end, scope)
+        refresh_marks(source, bufnr)
+        notify("Note updated", vim.log.levels.INFO)
+      end
+    end, store.history(), preview(merged_label, merged_line, merged_end))
+    return
+  end
+
+  if existing then
+    notify("Comment already exists in this range", vim.log.levels.WARN)
+    return
   end
 
   local label = location.format({ file = file, line = line, end_line = end_line, side = side, scope = scope })
@@ -263,6 +326,9 @@ end
 function M.file_comment()
   local source = sources.resolve()
   local bufnr = vim.api.nvim_get_current_buf()
+  if source and not prepare_note_surface(source, bufnr) then
+    return
+  end
   local pos = position.get()
   if not pos then
     notify("Could not determine file", vim.log.levels.WARN)
