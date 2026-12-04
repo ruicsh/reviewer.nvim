@@ -79,16 +79,6 @@ local function comment_at_cursor()
   return comment
 end
 
----Suffix pointing at the key that edits an existing comment, empty when the
----user disabled that key: there is no key to point at. Resolved lazily because
----keymaps requires this module.
----@param action string config field
----@return string
-local function edit_hint(action)
-  local lhs = require("revoir.keymaps").get(action)
-  return lhs and ("; edit it with " .. lhs) or ""
-end
-
 function M.add_at_cursor()
   local source = sources.resolve()
   local bufnr = vim.api.nvim_get_current_buf()
@@ -99,11 +89,11 @@ function M.add_at_cursor()
   end
 
   if pos.line > 0 and store.get_at_line(pos.file, pos.line, pos.side, pos.scope) then
-    notify("Comment already exists at this line" .. edit_hint("edit_comment"), vim.log.levels.WARN)
+    notify("Comment already exists at this line; edit it with :Revoir edit", vim.log.levels.WARN)
     return
   end
   if pos.at_file_anchor and store.get_file_comment(pos.file, pos.scope) then
-    notify("File comment already exists" .. edit_hint("file_comment"), vim.log.levels.WARN)
+    notify("File comment already exists; edit it with :Revoir file", vim.log.levels.WARN)
     return
   end
 
@@ -130,22 +120,20 @@ local function prepare_note_surface(source, bufnr)
   if not root then
     return true
   end
-  if store.count() > 0 and store.root() ~= root then
+  -- The command can run before the buffer's attach: key the store to this
+  -- file's repository so the note is not written to the cwd's one. `keep_review`
+  -- refuses to switch away from a review already in flight elsewhere.
+  if not store.enter(root, { keep_review = true }) then
     notify("A review is in progress in another repository", vim.log.levels.WARN)
     return false
   end
-  -- The command can run before the buffer's attach: key the store to this
-  -- file's repository so the note is not written to the cwd's one.
-  store.set_repo(root)
-  store.load()
   return true
 end
 
 ---Add a note on the cursor line or a line range, or edit the note on the cursor
----line. The command entry point for files outside a diff: a normal buffer has no
----review keys, so `:Revoir note` is how a helper elsewhere gets a comment. A
----command range or a live visual selection notes those lines; otherwise it edits
----the note under the cursor.
+---line. The command entry point for files outside a diff. A command range or a
+---live visual selection notes those lines; otherwise it edits the note under the
+---cursor.
 ---@param first? number 1-based first line of the range
 ---@param last? number 1-based last line of the range
 function M.note(first, last)

@@ -1,7 +1,6 @@
 local M = {}
 
 local hooks = require("revoir.hooks")
-local keymaps = require("revoir.keymaps")
 local store = require("revoir.store")
 local marks = require("revoir.marks")
 local send = require("revoir.send")
@@ -13,9 +12,14 @@ local initialized = false
 ---Pending redraw after a window resize, coalescing the burst of events a drag
 ---emits.
 local resize_timer
+---Tabpage whose codediff session is already prepared. The BufEnter retry skips
+---it so moving between panes does not re-run `_check_session` (syntax setup and
+---a full marks redraw) on every switch.
+---@type number|nil
+local prepared_tabpage
 
 ---Attach revoir to codediff sessions and fugitive status buffers.
----@param opts? { sidekick?: { tool?: string }, send?: RevoirSendOpts, keys?: RevoirKeys, history?: { max_entries?: number|false, ttl?: number|false|string }, reference?: fun(cb: fun(file: string|nil))|false, silent?: boolean } `sidekick.tool` is the sidekick tool that receives sent comments; nil keeps sidekick's current tool. `send.extra` adds to the payload header, and `send.sink` replaces sidekick with a function that receives the markdown. `keys` overrides the buffer-local keymaps. `history` sets how many past comment texts the popup keeps and for how long. `reference` replaces the `vim.ui.select` file picker used by the popup's reference key; it calls `cb` with a repository-relative file path, or nil when cancelled. Set it to `false` to turn the action off. `silent` mutes info and warning messages; errors still show.
+---@param opts? { sidekick?: { tool?: string }, send?: RevoirSendOpts, keys?: RevoirPopupKeysOpt, history?: { max_entries?: number|false, ttl?: number|false|string }, reference?: fun(cb: fun(file: string|nil))|false, silent?: boolean } `sidekick.tool` is the sidekick tool that receives sent comments; nil keeps sidekick's current tool. `send.extra` adds to the payload header, and `send.sink` replaces sidekick with a function that receives the markdown. `keys` overrides the comment popup keys. `history` sets how many past comment texts the popup keeps and for how long. `reference` replaces the `vim.ui.select` file picker used by the popup's reference key; it calls `cb` with a repository-relative file path, or nil when cancelled. Set it to `false` to turn the action off. `silent` mutes info and warning messages; errors still show.
 function M.setup(opts)
   -- plugin/revoir.lua calls setup() with no opts after the user's config has
   -- already called setup(opts); skip it so the user's config is not reset.
@@ -29,7 +33,6 @@ function M.setup(opts)
     extra = opts and opts.send and opts.send.extra,
     sink = opts and opts.send and opts.send.sink,
   })
-  keymaps.setup(opts and opts.keys)
   popup.setup(opts and opts.keys)
   reference.setup(opts and opts.reference)
   store.setup(opts and opts.history)
@@ -69,16 +72,21 @@ function M.setup(opts)
   })
 
   -- The deferred checks above can run before codediff finishes building or
-  -- swapping its panes. Entering an unattached pane retries the attach.
+  -- swapping its panes. Entering a session pane retries the check, but only
+  -- until the session is prepared: a pane switch must not redo it.
   -- Guarded to codediff tabs so it does not schedule work for every buffer.
   vim.api.nvim_create_autocmd({ "BufEnter", "BufWinEnter" }, {
     group = augroup,
     callback = function()
-      local ok, lifecycle = pcall(require, "codediff.ui.lifecycle")
-      if not ok or not lifecycle.get_session(vim.api.nvim_get_current_tabpage()) then
+      local tabpage = vim.api.nvim_get_current_tabpage()
+      if prepared_tabpage == tabpage then
         return
       end
-      vim.schedule(M._on_buf_enter)
+      local ok, lifecycle = pcall(require, "codediff.ui.lifecycle")
+      if not ok or not lifecycle.get_session(tabpage) then
+        return
+      end
+      vim.schedule(M._check_session)
     end,
   })
 
@@ -86,13 +94,14 @@ function M.setup(opts)
     group = augroup,
     pattern = "CodeDiffVirtualFileLoaded",
     callback = function()
-      vim.schedule(M._on_buf_enter)
+      vim.schedule(M._check_session)
     end,
   })
 
   vim.api.nvim_create_autocmd("TabClosed", {
     group = augroup,
     callback = function()
+      prepared_tabpage = nil
       hooks.on_tab_closed()
     end,
   })
@@ -186,11 +195,11 @@ function M.setup(opts)
   end, {
     nargs = "+",
     range = true,
-    desc = "Add, edit, delete, list, navigate, send, or clear review comments",
+    desc = "Add, edit, delete, list, navigate, send, close, or clear review comments",
     complete = function(arglead)
       return vim.tbl_filter(function(name)
         return name:find("^" .. vim.pesc(arglead)) ~= nil
-      end, { "note", "file", "edit", "delete", "list", "next", "prev", "send", "clear" })
+      end, { "note", "file", "edit", "delete", "list", "next", "prev", "send", "close", "clear" })
     end,
   })
 
@@ -225,6 +234,9 @@ local subcommands = {
   send = function()
     send.to_sidekick()
   end,
+  close = function()
+    M.close()
+  end,
   clear = function()
     M.clear()
   end,
@@ -242,7 +254,7 @@ function M._command(fargs, range)
   end
   notify.notify(
     string.format(
-      "Unknown :Revoir subcommand %q; use :Revoir note, file, edit, delete, list, next, prev, send, or clear",
+      "Unknown :Revoir subcommand %q; use :Revoir note, file, edit, delete, list, next, prev, send, close, or clear",
       fargs[1] or ""
     ),
     vim.log.levels.WARN
@@ -256,11 +268,7 @@ function M._attach_fugitive(bufnr)
   if not ok or not bufnr or not fugitive.matches(bufnr) then
     return
   end
-  local root = fugitive.repo_root(bufnr)
-  if root then
-    store.set_repo(root)
-  end
-  store.load()
+  store.enter(fugitive.repo_root(bufnr))
   fugitive.attach(bufnr)
   fugitive.refresh(bufnr)
 end
@@ -286,11 +294,9 @@ function M._attach_buffer(bufnr)
   -- Opening a file in another repository must not clear a review in flight.
   -- When that review is sent or closed its comments are gone, and the next
   -- visit attaches this buffer normally.
-  if store.count() > 0 and store.root() ~= root then
+  if not store.enter(root, { keep_review = true }) then
     return
   end
-  store.set_repo(root)
-  store.load()
   source.attach(bufnr)
 end
 
@@ -304,25 +310,9 @@ function M._check_session()
     return
   end
   local git_ctx = lifecycle.get_git_context(tabpage)
-  store.set_repo(git_ctx and git_ctx.git_root)
-  store.load()
+  store.enter(git_ctx and git_ctx.git_root, { reset = true })
   hooks.on_session_created(tabpage)
-  keymaps.setup_keymaps(tabpage)
-end
-
----Attach when a session window shows a buffer that has no keymaps yet.
-function M._on_buf_enter()
-  local ok, lifecycle = pcall(require, "codediff.ui.lifecycle")
-  if not ok then
-    return
-  end
-  local orig_win, mod_win = lifecycle.get_windows(vim.api.nvim_get_current_tabpage())
-  for _, win in ipairs({ orig_win or false, mod_win or false }) do
-    if win and vim.api.nvim_win_is_valid(win) and not keymaps.is_attached(vim.api.nvim_win_get_buf(win)) then
-      M._check_session()
-      return
-    end
-  end
+  prepared_tabpage = tabpage
 end
 
 function M._on_file_select()
@@ -335,14 +325,12 @@ function M._on_file_select()
     return
   end
   local git_ctx = lifecycle.get_git_context(tabpage)
-  store.set_repo(git_ctx and git_ctx.git_root)
-  store.load()
+  store.enter(git_ctx and git_ctx.git_root, { reset = true })
   hooks.on_file_changed(tabpage)
-  keymaps.setup_keymaps(tabpage)
 end
 
 ---Discard every comment for the current branch without sending. The review
----surface stays open; the `close_review` key also closes a codediff tab.
+---surface stays open; `:Revoir close` also closes a codediff tab.
 function M.clear()
   local ok, sources = pcall(require, "revoir.sources")
   local source = ok and sources.resolve() or nil
@@ -352,8 +340,7 @@ function M.clear()
       -- Clear the repository of the buffer in view, not whichever review was
       -- loaded last. An in-flight review in another repository stays on disk
       -- until its own buffer runs clear.
-      store.set_repo(root)
-      store.load()
+      store.enter(root)
     end
   end
   local count = store.count()
@@ -368,19 +355,17 @@ function M.clear()
 end
 
 ---Close the review: drop every comment for this branch and close the tab. A
----fugitive status buffer is not a tab of its own, so only its keys and marks
----are cleared.
+---fugitive status buffer is not a tab of its own, so only its marks are cleared.
 function M.close()
   local bufnr = vim.api.nvim_get_current_buf()
   local codediff = require("revoir.sources.codediff")
   store.clear()
   marks.clear_all()
   if codediff.matches(bufnr) then
+    prepared_tabpage = nil
     hooks.on_session_closed()
     pcall(vim.cmd, "tabclose")
-    return
   end
-  require("revoir.keymaps").detach(bufnr)
 end
 
 ---@return number

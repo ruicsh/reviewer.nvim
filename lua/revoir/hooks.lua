@@ -393,7 +393,6 @@ function M.on_session_closed()
     pcall(vim.api.nvim_del_augroup_by_id, buf_augroup)
     buf_augroup = nil
   end
-  require("revoir.keymaps").cleanup_session()
 end
 
 ---`TabClosed` fires for every tab. Tear the session down only when its own

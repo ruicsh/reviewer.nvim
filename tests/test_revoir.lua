@@ -849,103 +849,8 @@ local function main()
     send = function() end,
   }
 
-  -- Keymap options override defaults, keep unset defaults, and `false`
-  -- disables an action. Stub the codediff lifecycle the keymapper reads, as an
-  -- inline-layout session: only the modified buffer exists.
-  local keymaps = require("revoir.keymaps")
-  local km_buf = vim.api.nvim_create_buf(false, true)
-  package.preload["codediff.ui.lifecycle"] = function()
-    return {
-      get_buffers = function()
-        return nil, km_buf
-      end,
-      get_windows = function() end,
-    }
-  end
-
-  keymaps.setup({ add_comment = "gC", next_comment = false })
-  keymaps.setup_keymaps(0)
-  local function has_map(lhs, mode)
-    for _, m in ipairs(vim.api.nvim_buf_get_keymap(km_buf, mode or "n")) do
-      if m.lhs == lhs then
-        return true
-      end
-    end
-    return false
-  end
-
-  eq(has_map("gC"), true, "custom key is buffer-local")
-  eq(has_map("gC", "x"), true, "add_comment is also mapped in visual mode")
-  eq(has_map("]n", "x"), false, "other keys are not mapped in visual mode")
-  eq(has_map("]n"), false, "disabled key is not mapped")
-  eq(has_map("[n"), true, "unset key keeps its default")
-
-  keymaps.setup({})
-  keymaps.setup_keymaps(0)
-  eq(has_map("gC"), false, "reset drops the custom key")
-  eq(has_map("]n"), true, "reset restores the default key")
-  eq(has_map((vim.g.maplocalleader or "\\") .. "a"), true, "default add_comment uses localleader")
-  eq(has_map((vim.g.maplocalleader or "\\") .. "d"), true, "default delete_comment is d")
-  eq(has_map((vim.g.maplocalleader or "\\") .. "l"), true, "default list_comments is l")
-
-  keymaps.setup({ edit_comment = "" })
-  keymaps.setup_keymaps(0)
-  eq(has_map((vim.g.maplocalleader or "\\") .. "e"), false, "empty key is not mapped")
-
-  -- A buffer attached by another source keeps its keys when a codediff session
-  -- switches files or closes: only the session's own buffers are torn down.
-  local other_buf = vim.api.nvim_create_buf(false, true)
-  local function has_map_buf(bufnr, lhs)
-    for _, m in ipairs(vim.api.nvim_buf_get_keymap(bufnr, "n")) do
-      if m.lhs == lhs then
-        return true
-      end
-    end
-    return false
-  end
-  local add_key = (vim.g.maplocalleader or "\\") .. "a"
-  keymaps.attach(other_buf)
-  eq(has_map_buf(other_buf, add_key), true, "attach maps a single buffer")
-  keymaps.setup_keymaps(0)
-  eq(has_map_buf(other_buf, add_key), true, "a session switch keeps another source's keys")
-  keymaps.cleanup_session()
-  eq(has_map_buf(other_buf, add_key), true, "a session close keeps another source's keys")
-  keymaps.cleanup()
-  eq(has_map_buf(other_buf, add_key), false, "cleanup drops every attachment")
-  vim.api.nvim_buf_delete(other_buf, { force = true })
-
-  keymaps.cleanup()
-  package.loaded["codediff.ui.lifecycle"] = nil
-  package.preload["codediff.ui.lifecycle"] = nil
-
   -- Visual range is normalized whichever way the selection was made.
   local comments = require("revoir.comments")
-
-  -- The "already exists" warnings name the configured edit key, and stay quiet
-  -- about it when the user disabled that key: never advertise a dead binding.
-  local position = require("revoir.position")
-  local orig_position_get = position.get
-  local existing = store.add("hint.lua", 4, "keep")
-  position.get = function()
-    return { file = "hint.lua", line = 4, side = "new", scope = nil }
-  end
-  local warnings = {}
-  local prior_notify = vim.notify
-  vim.notify = function(msg)
-    table.insert(warnings, msg)
-  end
-  keymaps.setup({ edit_comment = "gE" })
-  comments.add_at_cursor()
-  eq(#warnings, 1, "adding on an existing comment warns")
-  assert(warnings[1]:find("gE", 1, true), "the warning names the configured edit key")
-  keymaps.setup({ edit_comment = "" })
-  comments.add_at_cursor()
-  eq(#warnings, 2, "a disabled edit key still warns")
-  assert(not warnings[2]:find("edit it with", 1, true), "a disabled edit key is not advertised")
-  vim.notify = prior_notify
-  position.get = orig_position_get
-  store.delete(existing.id)
-  keymaps.setup({})
 
   vim.fn.setpos("'<", { 0, 12, 1, 0 })
   vim.fn.setpos("'>", { 0, 8, 1, 0 })
@@ -1050,14 +955,11 @@ local function main()
   hk.get_windows = saved_windows
 
   -- `TabClosed` fires for every tab: only the review tab's own close may tear
-  -- the session down. Closing an unrelated tab used to drop the add keymaps.
+  -- the session down.
   scoped(function()
     local review_tab = vim.api.nvim_get_current_tabpage()
     hooks.on_file_changed(review_tab)
-    keymaps.setup_keymaps(review_tab)
-    eq(keymaps.is_attached(cur_buf), true, "the review tab starts with its keys")
     hooks.on_tab_closed()
-    eq(keymaps.is_attached(cur_buf), true, "closing an unrelated tab keeps the review keys")
     eq(hooks.get_buffers(), cur_buf, "closing an unrelated tab keeps the session")
 
     -- Real tabs fire TabEnter, whose deferred _check_session would re-key the
@@ -1069,13 +971,10 @@ local function main()
     vim.cmd("tabnew")
     local closing_tab = vim.api.nvim_get_current_tabpage()
     hooks.on_file_changed(closing_tab)
-    keymaps.setup_keymaps(closing_tab)
     vim.cmd("tabclose")
     revoir._check_session = saved_check_session
     eq(hooks.get_buffers(), nil, "closing the review tab tears its session down")
-    eq(keymaps.is_attached(cur_buf), false, "the review keys go with the review tab")
     hooks.on_file_changed(review_tab)
-    keymaps.setup_keymaps(review_tab)
   end)
 
   -- The source reports the revision slice of the pane, so a commit review does
@@ -1860,11 +1759,17 @@ local function main()
     vim.cmd("Revoir clear")
     eq(store.count(), 0, "clear drops every stored comment")
     eq(store.get_at_line("clear-note.lua", 2, "new"), nil, "clear removes the note")
+
+    -- `:Revoir close` clears and leaves a normal buffer open.
+    assert(store.add("clear-note.lua", 2, "close me"), "seeded a note to close")
+    vim.cmd("Revoir close")
+    eq(store.count(), 0, "close drops every stored comment")
+    eq(vim.api.nvim_buf_is_valid(vim.api.nvim_get_current_buf()), true, "close keeps a normal buffer open")
     vim.cmd("bwipeout!")
   end)
 
-  -- `:Revoir file` adds a file-level comment from a buffer with no review keys,
-  -- and reopens it for editing on the next call.
+  -- `:Revoir file` adds a file-level comment and reopens it for editing on the
+  -- next call.
   scoped(function()
     local file_path = repo .. "/file-note.lua"
     vim.fn.writefile({ "one", "two" }, file_path)
@@ -1912,7 +1817,7 @@ local function main()
   end)
 
   -- `:Revoir edit`, `:Revoir delete`, and `:Revoir list` work in an ordinary
-  -- file buffer, where no review keymaps are installed.
+  -- file buffer.
   scoped(function()
     local command_path = repo .. "/command-note.lua"
     vim.fn.writefile({ "one", "two", "three", "four" }, command_path)

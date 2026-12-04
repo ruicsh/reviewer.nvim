@@ -107,10 +107,10 @@ local function main()
   eq(vim.bo.filetype, "fugitive", "status buffer opened")
 
   local bufnr = vim.api.nvim_get_current_buf()
-  -- The FileType handler attaches asynchronously; wait for the keys rather than
-  -- for the filetype.
+  -- The FileType handler attaches asynchronously; wait for the source rather
+  -- than for the filetype.
   vim.wait(1000, function()
-    return require("revoir.keymaps").is_attached(bufnr)
+    return require("revoir.sources.fugitive").is_attached(bufnr)
   end)
   local function lines()
     return vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
@@ -120,14 +120,6 @@ local function main()
   assert(find_line(lines(), "Staged (1)"), "staged section")
   assert(find_line(lines(), "M src/a.lua"), "staged entry")
   assert(find_line(lines(), "? src/untracked.lua"), "untracked entry")
-
-  -- Keys are attached to the status buffer.
-  local keys = {}
-  for _, map in ipairs(vim.api.nvim_buf_get_keymap(bufnr, "n")) do
-    keys[map.lhs] = true
-  end
-  assert(keys[(vim.g.maplocalleader or "\\") .. "a"], "add_comment key attached")
-  assert(keys["]n"], "next_comment key attached")
 
   -- Expand the staged hunk: the real unified diff is now in the buffer.
   local entry = find_line(lines(), "M src/a.lua", find_line(lines(), "Staged (1)"))
@@ -147,9 +139,67 @@ local function main()
   eq(pos.side, "new", "new side from the added line")
   eq(pos.scope, "staged", "scope from the section heading")
 
-  -- A stored comment renders on the derived row.
   local store = require("revoir.store")
   local fugitive = require("revoir.sources.fugitive")
+
+  -- The `:Revoir` commands use the same source contract as the keys: run in
+  -- the status buffer, `note` stores the file line, side, and scope derived
+  -- from the hunk, and edit/delete find it again through the derived row.
+  local popup = require("revoir.popup")
+  local popup_open = popup.open
+  popup.open = function(_, callback)
+    callback("from a command")
+  end
+  vim.api.nvim_win_set_cursor(0, { added, 0 })
+  require("revoir")._command({ "note" })
+  popup.open = popup_open
+
+  local note = store.get_at_line("src/a.lua", 2, "new", "staged")
+  assert(note, ":Revoir note stores the derived location")
+  eq(note.text, "from a command", "command note text")
+  eq(note.side, "new", "command note keeps the side")
+  eq(note.scope, "staged", "command note keeps the scope")
+
+  popup.open = function(initial, callback)
+    eq(initial, "from a command", ":Revoir edit opens the stored note")
+    callback("edited from a command")
+  end
+  require("revoir")._command({ "edit" })
+  popup.open = popup_open
+  eq(store.get_at_line("src/a.lua", 2, "new", "staged").text, "edited from a command", ":Revoir edit updates it")
+
+  local select = vim.ui.select
+  vim.ui.select = function(_, _, callback)
+    callback("Yes")
+  end
+  require("revoir")._command({ "delete" })
+  vim.ui.select = select
+  eq(store.get_at_line("src/a.lua", 2, "new", "staged"), nil, ":Revoir delete removes it")
+
+  -- A file comment from the entry line stores line 0 in the same scope.
+  vim.api.nvim_win_set_cursor(0, { entry, 0 })
+  popup.open = function(_, callback)
+    callback("about the file")
+  end
+  require("revoir")._command({ "file" })
+  popup.open = popup_open
+  local file_note = store.get_file_comment("src/a.lua", "staged")
+  assert(file_note, ":Revoir file stores a file-level comment")
+  eq(file_note.line, 0, "a file comment has no line")
+  store.delete(file_note.id)
+
+  -- next/prev map stored file lines back to the derived rows.
+  local first = store.add("src/a.lua", 2, "first", "new", nil, "staged")
+  local second = store.add("src/a.lua", 3, "second", "new", nil, "staged")
+  vim.api.nvim_win_set_cursor(0, { added, 0 })
+  require("revoir")._command({ "next" })
+  eq(vim.api.nvim_win_get_cursor(0)[1], added + 1, ":Revoir next moves to the next derived row")
+  require("revoir")._command({ "prev" })
+  eq(vim.api.nvim_win_get_cursor(0)[1], added, ":Revoir prev moves back")
+  store.delete(first.id)
+  store.delete(second.id)
+
+  -- A stored comment renders on the derived row.
   store.add("src/a.lua", 2, "check this line", "new", nil, "staged")
   fugitive.refresh(bufnr)
   eq(has_box(bufnr, added - 1), true, "box on the added line")

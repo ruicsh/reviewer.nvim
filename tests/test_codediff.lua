@@ -43,9 +43,9 @@ local explorer_tree = require("codediff.ui.explorer.tree")
 local history_panel = require("codediff.ui.history")
 local hooks = require("revoir.hooks")
 local store = require("revoir.store")
-local keymaps = require("revoir.keymaps")
 local position = require("revoir.position")
 local marks = require("revoir.marks")
+local popup = require("revoir.popup")
 
 require("codediff").setup({})
 require("revoir").setup({})
@@ -172,22 +172,74 @@ local function main()
   eq(hooks.scope_for(tab), "staged", "a staged explorer file is scoped to the index")
 
   local _, mod_win = lifecycle.get_windows(tab)
-  wait_for(function()
-    return mod_win and vim.api.nvim_win_is_valid(mod_win) and keymaps.is_attached(vim.api.nvim_win_get_buf(mod_win))
-  end, "revoir attaches to the staged pane")
+  assert(mod_win and vim.api.nvim_win_is_valid(mod_win), "session has a modified pane")
   vim.api.nvim_set_current_win(mod_win)
+  wait_for(function()
+    return position.get() ~= nil
+  end, "revoir follows the staged pane")
   vim.api.nvim_win_set_cursor(mod_win, { 2, 0 })
   local pos = position.get()
   eq(pos and pos.file, "a.txt", "position resolves the staged file")
   eq(pos and pos.scope, "staged", "position carries the index scope")
 
-  local staged = store.add("a.txt", 2, "staged note", "new", nil, "staged")
+  -- A command resolves the pane the same way: `note` writes the file, line,
+  -- side, and scope the cursor maps to, and the comment is drawn there.
+  local popup_open = popup.open
+  popup.open = function(_, callback)
+    callback("staged note")
+  end
+  require("revoir")._command({ "note" })
+  popup.open = popup_open
+
+  local staged = store.get_at_line("a.txt", 2, "new", "staged")
+  assert(staged, ":Revoir note stores the pane position")
+  eq(staged.side, "new", "command note keeps the pane side")
+  eq(staged.scope, "staged", "command note keeps the pane scope")
   require("revoir.sources.codediff").refresh(0)
   assert(
     box_text(vim.api.nvim_win_get_buf(mod_win), 1):find("staged note", 1, true),
     "a staged comment is drawn in the staged pane"
   )
-  store.delete(staged.id)
+
+  -- edit/delete resolve the stored comment from the pane cursor.
+  popup.open = function(initial, callback)
+    eq(initial, "staged note", ":Revoir edit opens the staged note")
+    callback("edited staged note")
+  end
+  require("revoir")._command({ "edit" })
+  popup.open = popup_open
+  eq(staged.text, "edited staged note", ":Revoir edit updates the staged note")
+
+  -- A file comment anchors at the pane's first row.
+  vim.api.nvim_win_set_cursor(mod_win, { 1, 0 })
+  popup.open = function(_, callback)
+    callback("about the staged file")
+  end
+  require("revoir")._command({ "file" })
+  popup.open = popup_open
+  local file_note = store.get_file_comment("a.txt", "staged")
+  assert(file_note, ":Revoir file stores a file-level comment")
+  eq(file_note.line, 0, "a file comment has no line")
+  eq(file_note.scope, "staged", "a file comment keeps the pane scope")
+
+  -- next/prev map stored file lines back to pane rows.
+  local next_comment = store.add("a.txt", 3, "next in the pane", "new", nil, "staged")
+  vim.api.nvim_win_set_cursor(mod_win, { 2, 0 })
+  require("revoir")._command({ "next" })
+  eq(vim.api.nvim_win_get_cursor(mod_win)[1], 3, ":Revoir next moves down the pane")
+  require("revoir")._command({ "prev" })
+  eq(vim.api.nvim_win_get_cursor(mod_win)[1], 2, ":Revoir prev moves back up the pane")
+
+  local saved_select = vim.ui.select
+  vim.ui.select = function(_, _, callback)
+    callback("Yes")
+  end
+  require("revoir")._command({ "delete" })
+  vim.ui.select = saved_select
+  eq(store.get_at_line("a.txt", 2, "new", "staged"), nil, ":Revoir delete removes the staged note")
+
+  store.delete(file_note.id)
+  store.delete(next_comment.id)
   marks.clear_all()
 
   local _, files_again = panel_files(tab)

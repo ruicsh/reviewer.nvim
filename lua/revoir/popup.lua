@@ -16,6 +16,19 @@ local dim_ns = vim.api.nvim_create_namespace("revoir.dim")
 ---behind the popup, while backgrounds (diff, comments) still show through.
 local dim_priority = 200
 
+---@class RevoirPopupKeys
+---@field prev_history string|false
+---@field next_history string|false
+---@field reference string|false
+---@field preview string|false
+
+---@class RevoirPopupKeysOpt
+---@field prev_history? string|false
+---@field next_history? string|false
+---@field reference? string|false
+---@field preview? string|false
+
+---@type RevoirPopupKeys
 local defaults = {
   prev_history = "<C-p>",
   next_history = "<C-n>",
@@ -23,7 +36,7 @@ local defaults = {
   preview = "<C-w>",
 }
 
----@type { prev_history: string|false, next_history: string|false, reference: string|false, preview: string|false }
+---@type RevoirPopupKeys
 local config = vim.deepcopy(defaults)
 
 ---Most rows the preview window shows; the rest of the file scrolls.
@@ -48,7 +61,7 @@ end
 
 ---Override the popup keys. Omitted keys keep their default; `false` or an empty
 ---string disables that action.
----@param opts? { prev_history?: string|false, next_history?: string|false, reference?: string|false, preview?: string|false }
+---@param opts? RevoirPopupKeysOpt
 function M.setup(opts)
   config = vim.deepcopy(defaults)
   if opts then

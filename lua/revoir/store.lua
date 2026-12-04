@@ -201,6 +201,31 @@ function M.root()
   return repo_root or git_line({ "git", "rev-parse", "--show-toplevel" })
 end
 
+---Point the store at `root` and load its comments. The one place a review
+---surface keys the store, so the guard against leaving a review in flight is
+---not reimplemented per caller.
+---@param root string|nil nil keeps the current keying and only loads
+---@param opts? { keep_review?: boolean, reset?: boolean } `keep_review` leaves a
+---  review already loaded for another repository untouched; `reset` clears the
+---  keying when `root` is nil
+---@return boolean ready false when `keep_review` kept another repository's review
+function M.enter(root, opts)
+  opts = opts or {}
+  if not root then
+    if opts.reset then
+      M.set_repo(nil)
+    end
+    M.load()
+    return true
+  end
+  if opts.keep_review and M.count() > 0 and M.root() ~= root then
+    return false
+  end
+  M.set_repo(root)
+  M.load()
+  return true
+end
+
 ---Short HEAD of the reviewed repository, or nil outside one. Comments record it
 ---so the payload names the state the line numbers refer to.
 ---@return string|nil

@@ -372,13 +372,12 @@ end
 ---@type table<number, boolean>
 local attached = {}
 
----Attach review keys to a status buffer and keep its marks in sync. Marks are
----driven by buffer line changes: fugitive rewrites the buffer in place for a
----rebuild, an expansion, or a collapse, and `on_lines` is the only hook that
----sees all three (the buffer stays nomodifiable, and no autocmd fires).
+---Keep a status buffer's marks in sync. Marks are driven by buffer line
+---changes: fugitive rewrites the buffer in place for a rebuild, an expansion,
+---or a collapse, and `on_lines` is the only hook that sees all three (the
+---buffer stays nomodifiable, and no autocmd fires).
 ---@param bufnr number
 function M.attach(bufnr)
-  require("revoir.keymaps").attach(bufnr)
   if attached[bufnr] then
     return
   end
@@ -395,9 +394,16 @@ function M.attach(bufnr)
     on_detach = function()
       attached[bufnr] = nil
       rendered[bufnr] = nil
-      require("revoir.keymaps").detach(bufnr)
     end,
   })
+end
+
+---Whether the async FileType attach has run for `bufnr`. Used by tests and
+---health checks to wait for the source instead of polling the filetype.
+---@param bufnr number
+---@return boolean
+function M.is_attached(bufnr)
+  return attached[bufnr] == true
 end
 
 return M
