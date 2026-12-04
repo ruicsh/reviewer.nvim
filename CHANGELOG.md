@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.0.0](https://github.com/ruicsh/revoir.nvim/compare/v2.6.0...v3.0.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* **command:** opts.keys no longer configures surface keymaps; map the :Revoir commands in your own config instead
+
+### Features
+
+* **command:** add :Revoir edit, delete, list, next, and prev ([4201340](https://github.com/ruicsh/revoir.nvim/commit/4201340b7030526c64cfb927a64af2b596889eb9))
+* **command:** install no keymaps and add :Revoir close ([d5c9cc7](https://github.com/ruicsh/revoir.nvim/commit/d5c9cc711c1c160f3d62dcca52300427e51b08f2))
+
 ## [2.6.0](https://github.com/ruicsh/revoir.nvim/compare/v2.5.0...v2.6.0) (2026-12-04)
 
 
