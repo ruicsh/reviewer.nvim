@@ -1,6 +1,6 @@
 # revoir.nvim
 
-Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/codediff.nvim) and [fugitive](https://github.com/tpope/vim-fugitive). Comment inline on a diff or note any file in the repository, then send all comments to [sidekick.nvim](https://github.com/folke/sidekick.nvim) — or your own sink — with one key.
+Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/codediff.nvim) and [fugitive](https://github.com/tpope/vim-fugitive). Comment inline on a diff or note any file in the repository, then send all comments to [sidekick.nvim](https://github.com/folke/sidekick.nvim) — or your own sink — with one command.
 
 ![Commenting on a codediff hunk and a line range, scrolling the code preview, inserting a file reference, browsing past comments in the popup, then sending both comments to the sidekick agent pane](assets/demo.gif)
 
@@ -26,7 +26,7 @@ Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/cod
 }
 ```
 
-Load revoir before opening a review surface (`VeryLazy` or `lazy = false`). Keys are buffer-local to the diff and status buffers, and revoir follows the current codediff tab. sidekick.nvim loads on demand and is only needed to send when no custom sink is set.
+Load revoir before opening a review surface (`VeryLazy` or `lazy = false`). Revoir installs no keymaps; every action is a `:Revoir` command (see [Keys](#keys)). It follows the current codediff tab. sidekick.nvim loads on demand and is only needed to send when no custom sink is set.
 
 ## Versioning
 
@@ -48,7 +48,7 @@ Staged and unstaged are separate scopes: the same line in both is two comments. 
 
 codediff panes not showing the working tree get the same scopes: `staged`, `commit:abc1234`, `rev:abc1234..def5678`, `conflict:2`. Working-tree diffs stay unscoped.
 
-`:Revoir note` adds a note on the cursor line in any repository file buffer without opening a diff. Select lines and run `:'<,'>Revoir note`—or a visual-mode mapping that runs `:Revoir note`—to note the whole range. Notes are working-tree line comments, so a note and a working-tree diff comment on one line are one comment. A selection that overlaps an existing note edits that note and covers both ranges. An extmark anchors the note: inserts or deletes above move it, and `:write` records the new line. Running the command again on a noted line edits it. Notes appear in `[n`/`]n`, the comment list, and the send payload. Normal buffers get no review keymaps, so send from one with `:Revoir send` (the same action as `<localleader>s` in a diff) and discard without sending with `:Revoir clear`. `:Revoir file` adds or edits a file-level comment. `:Revoir edit` and `:Revoir delete` act on the note under the cursor, `:Revoir list` picks a comment and jumps to it, and `:Revoir next`/`:Revoir prev` move between notes.
+`:Revoir note` adds a note on the cursor line in any repository file buffer without opening a diff. Select lines and run `:'<,'>Revoir note`—or a visual-mode mapping that runs `:Revoir note`—to note the whole range. Notes are working-tree line comments, so a note and a working-tree diff comment on one line are one comment. A selection that overlaps an existing note edits that note and covers both ranges. An extmark anchors the note: inserts or deletes above move it, and `:write` records the new line. Running the command again on a noted line edits it. Notes appear in next/prev, the comment list, and the send payload. Send with `:Revoir send` and discard without sending with `:Revoir clear`. `:Revoir file` adds or edits a file-level comment. `:Revoir edit` and `:Revoir delete` act on the note under the cursor, `:Revoir list` picks a comment and jumps to it, and `:Revoir next`/`:Revoir prev` move between notes. `:Revoir close` clears the comments and closes a codediff review tab.
 
 ## Options
 
@@ -72,18 +72,8 @@ opts = {
   -- Custom picker: function(cb), then cb("path") or cb(nil). nil =
   -- vim.ui.select over repository files; false disables the action.
   reference = nil,
-  -- Buffer-local keys; omit one to keep its default, false disables it.
+  -- Comment popup keys; omit one to keep its default, false disables it.
   keys = {
-    add_comment = "<localleader>a", -- add at the cursor, or on a range
-    file_comment = "<localleader>A", -- add or edit the file-level comment
-    edit_comment = "<localleader>e", -- edit the comment at the cursor
-    delete_comment = "<localleader>d", -- delete the comment at the cursor
-    list_comments = "<localleader>l", -- list comments and jump to one
-    next_comment = "]n", -- next comment in the file
-    prev_comment = "[n", -- previous comment in the file
-    send_comments = "<localleader>s", -- send, then clear
-    close_review = "<localleader>q", -- clear comments and close the review tab
-    -- Comment popup only.
     prev_history = "<C-p>", -- older comment
     next_history = "<C-n>", -- newer comment, then the draft
     reference = "<C-f>", -- insert a reference to another file
@@ -94,27 +84,31 @@ opts = {
 
 ## Keys
 
-| Key              | Option                | Action                                                       |
-| ---------------- | --------------------- | ------------------------------------------------------------ |
-| `<localleader>a` | `add_comment`         | Add a comment at the cursor line, or on the visual selection |
-| `<localleader>A` | `file_comment`        | Add or edit a file-level comment                             |
-| `<localleader>e` | `edit_comment`        | Edit the comment at the cursor                               |
-| `<localleader>d` | `delete_comment`      | Delete the comment at the cursor                             |
-| `<localleader>l` | `list_comments`       | List all comments and jump to one                            |
-| `]n`             | `next_comment`        | Next comment                                                 |
-| `[n`             | `prev_comment`        | Previous comment                                             |
-| `<localleader>s` | `send_comments`       | Send all comments, then clear them                           |
-| `<localleader>q` | `close_review`        | Clear comments and close the review tab                      |
-| `<C-p>`           | `prev_history`        | Popup: insert an older past comment                          |
-| `<C-n>`           | `next_history`        | Popup: move forward and restore the draft                    |
-| `<C-f>`           | `reference`           | Popup: insert a reference to another file                    |
-| `<C-w>`           | `preview`             | Popup: focus the code preview to scroll                      |
+Revoir installs no keymaps. Map the commands in your own config. This lazy.nvim `keys` table keeps the old defaults:
 
-Diff buffers stay editable: no plugin key shadows a normal Vim key. In a fugitive status buffer, `close_review` clears comments and detaches keys without closing the tab.
+```lua
+{
+  "ruicsh/revoir.nvim",
+  keys = {
+    { "<localleader>a", "<cmd>Revoir note<cr>", mode = { "n", "x" }, desc = "Add review comment" },
+    { "<localleader>A", "<cmd>Revoir file<cr>", desc = "File comment" },
+    { "<localleader>e", "<cmd>Revoir edit<cr>", desc = "Edit comment" },
+    { "<localleader>d", "<cmd>Revoir delete<cr>", desc = "Delete comment" },
+    { "<localleader>l", "<cmd>Revoir list<cr>", desc = "List comments" },
+    { "]n", "<cmd>Revoir next<cr>", desc = "Next comment" },
+    { "[n", "<cmd>Revoir prev<cr>", desc = "Previous comment" },
+    { "<localleader>s", "<cmd>Revoir send<cr>", desc = "Send comments" },
+    { "<localleader>q", "<cmd>Revoir close<cr>", desc = "Close review" },
+  },
+  opts = {},
+}
+```
 
-`add_comment` also works in visual mode: select lines, press `<localleader>a`. Ranges are line-based, so a character-wise selection comments every line it touches. In a fugitive hunk it maps to file lines; a selection spanning both sides is refused, not guessed. The box sits under the last selected line, highlighted with `RevoirRange` (linked to `Visual`). Edit and delete find a range comment from any line it covers.
+These are global mappings. `]n`/`[n` will take the key in every buffer; use leader-prefixed keys, or `ft = "fugitive"` for next/prev, if you need to keep them scoped. Codediff panes carry the reviewed file's filetype, so they cannot be scoped with `ft`.
 
-`<localleader>` resolves when keys are installed — a codediff session or fugitive status buffer opening — so set `vim.g.maplocalleader` first.
+`<cmd>Revoir note<cr>` also works in visual mode: select lines and press the key. Ranges are line-based, so a character-wise selection comments every line it touches. In a fugitive hunk it maps to file lines; a selection spanning both sides is refused, not guessed. The box sits under the last selected line, highlighted with `RevoirRange` (linked to `Visual`). Edit and delete find a range comment from any line it covers.
+
+The popup keys (`<C-p>`, `<C-n>`, `<C-f>`, `<C-w>`) stay internal and are configured through `opts.keys`.
 
 ### Popup
 
@@ -134,7 +128,7 @@ Each comment records its first line's text and the short HEAD. A range records i
 
 ## Send format
 
-`<localleader>s` sends a markdown list: a header naming the state and what to do, then each comment's reference line, text, quoted code, and a blank line. Text and quote are indented three spaces so each comment stays one list item. When a send carries a quote and more than one comment, the header also names the quote as the anchor, since an earlier edit can move a later line. A new-side reference also names the enclosing function or class when a treesitter parser is available, so the agent has a second anchor that survives line drift.
+`:Revoir send` sends a markdown list: a header naming the state and what to do, then each comment's reference line, text, quoted code, and a blank line. Text and quote are indented three spaces so each comment stays one list item. When a send carries a quote and more than one comment, the header also names the quote as the anchor, since an earlier edit can move a later line. A new-side reference also names the enclosing function or class when a treesitter parser is available, so the agent has a second anchor that survives line drift.
 
 ```
 Comments from a code review (`~` = old side). Apply each one to the code; do not review the code.

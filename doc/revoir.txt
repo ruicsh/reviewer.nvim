@@ -7,7 +7,7 @@ CONTENTS                                                  *revoir-contents*
 2. Requirements .................... |revoir-requirements|
 3. Installation .................... |revoir-installation|
 4. Review surfaces ................. |revoir-surfaces|
-5. Keymaps ......................... |revoir-keymaps|
+5. Keys ............................ |revoir-keymaps|
 6. Storage ......................... |revoir-storage|
 7. Sending comments ............... |revoir-send|
 8. Health check .................... |revoir-health|
@@ -17,7 +17,7 @@ CONTENTS                                                  *revoir-contents*
 
 revoir.nvim is a stripped-down, branch-scoped review layer for
 codediff.nvim and vim-fugitive. Leave inline comments on a diff or note any
-file in the repository, then send them all to an agent in one keystroke
+file in the repository, then send them all to an agent with `:Revoir send`
 (sidekick.nvim by default, or your own `send.sink`).
 
 Features:
@@ -61,8 +61,8 @@ With lazy.nvim: >lua
   }
 <
 Load the plugin before you open a review surface (VeryLazy or lazy = false).
-The keys are buffer-local to the review buffers. revoir.nvim follows the
-current codediff tab: keys, marks, and comments apply to the active tab's
+Revoir installs no keymaps; every action is a `:Revoir` command. revoir.nvim
+follows the current codediff tab: marks and comments apply to the active tab's
 session.
 
 sidekick.nvim is optional and loaded on demand: it is only required when
@@ -101,19 +101,8 @@ Options: >lua
     -- call cb with a repository-relative path, or cb(nil) when cancelled.
     -- Defaults to vim.ui.select over the repo's files. false disables it.
     reference = nil,
-    -- Keys are buffer-local to the codediff panes. Omit a key to keep its
-    -- default; set it to false to disable that action.
+    -- Comment popup keys. Omit one to keep its default; false disables it.
     keys = {
-      add_comment = "<localleader>a", -- add at cursor or on a range
-      file_comment = "<localleader>A", -- add or edit the file comment
-      edit_comment = "<localleader>e", -- edit the comment at the cursor
-      delete_comment = "<localleader>d", -- delete the comment at the cursor
-      list_comments = "<localleader>l", -- list comments and jump to one
-      next_comment = "]n", -- next comment in the file
-      prev_comment = "[n", -- previous comment in the file
-      send_comments = "<localleader>s", -- send, then clear
-      close_review = "<localleader>q", -- clear comments, close the tab
-      -- Comment popup only. Set any of them to false to disable it.
       prev_history = "<C-p>", -- older comment
       next_history = "<C-n>", -- newer comment, then the draft
       reference = "<C-f>", -- insert a reference to another file
@@ -159,12 +148,12 @@ any file buffer (`:Revoir note`) ~
   inserting or deleting lines above it moves the note, and |:write| records the
   new line number. Running the command on a line that already has a note edits
   it; a selection that overlaps one note edits it and covers both ranges. Notes
-  appear in |]n|, the comment list, and the send payload like any other comment.
-  Normal buffers get no review keys, so `:Revoir file` adds or edits a
+  appear in next/prev, the comment list, and the send payload like any other
+  comment. `:Revoir file` adds or edits a
   file-level comment, `:Revoir edit` and `:Revoir delete` act on the note under
   the cursor, `:Revoir list` picks a comment, `:Revoir next` and `:Revoir prev`
-  move between notes, `:Revoir send` sends, and `:Revoir clear` discards without
-  sending.
+  move between notes, `:Revoir send` sends, `:Revoir close` clears and closes
+  the review, and `:Revoir clear` discards without closing.
 
 A source only has to map a buffer to `{ file, line, side, scope }`; the store,
 the popup, the marks, and the send payload are shared. Forge review plugins
@@ -172,54 +161,58 @@ the popup, the marks, and the send payload are shared. Forge review plugins
 identity on the server, so a local per-branch store would desynchronize.
 
 ================================================================================
-5. KEYMAPS                                              *revoir-keymaps*
+5. KEYS                                                *revoir-keymaps*
 
-In a codediff diff or a fugitive status buffer: >text
-  <localleader>a   Add a comment at the cursor or range        key: add_comment
-  <localleader>A   Add or edit a file-level comment           key: file_comment
-  <localleader>e   Edit the comment at the cursor             key: edit_comment
-  <localleader>d   Delete the comment at the cursor           key: delete_comment
-  <localleader>l   List all comments and jump to one          key: list_comments
-  ]n               Next comment                               key: next_comment
-  [n               Previous comment                           key: prev_comment
-  <localleader>s   Send all comments, then clear              key: send_comments
-  <localleader>q   Clear comments and close the review tab    key: close_review
+Revoir installs no keymaps. Every action is a `:Revoir` command; map them in
+your own config. This lazy.nvim `keys` table keeps the old defaults: >lua
+  {
+    "ruicsh/revoir.nvim",
+    keys = {
+      { "<localleader>a", "<cmd>Revoir note<cr>", mode = { "n", "x" }, desc = "Add review comment" },
+      { "<localleader>A", "<cmd>Revoir file<cr>", desc = "File comment" },
+      { "<localleader>e", "<cmd>Revoir edit<cr>", desc = "Edit comment" },
+      { "<localleader>d", "<cmd>Revoir delete<cr>", desc = "Delete comment" },
+      { "<localleader>l", "<cmd>Revoir list<cr>", desc = "List comments" },
+      { "]n", "<cmd>Revoir next<cr>", desc = "Next comment" },
+      { "[n", "<cmd>Revoir prev<cr>", desc = "Previous comment" },
+      { "<localleader>s", "<cmd>Revoir send<cr>", desc = "Send comments" },
+      { "<localleader>q", "<cmd>Revoir close<cr>", desc = "Close review" },
+    },
+    opts = {},
+  }
 <
-
-In the comment popup: >text
-  <C-p>            Insert an older past comment               key: prev_history
-  <C-n>            Move forward and restore the draft         key: next_history
-  <C-f>            Insert a reference to another file         key: reference
-  <C-w>            Focus the code preview to scroll            key: preview
-<
-Set a `key` option to `false` to disable that action.
-The diff buffers stay editable: no key the plugin sets shadows a normal Vim
-editing key, so you can fix the file in the codediff pane. In a fugitive status
-buffer `close_review` clears the comments and detaches the keys; it does not
-close the tab you opened it in.
+These are global mappings. `]n` and `[n` take the key in every buffer; use
+leader-prefixed keys, or `ft = "fugitive"`, to scope them. Codediff panes
+carry the reviewed file's filetype, so they cannot be scoped with `ft`.
 
 In an ordinary file buffer use `:Revoir note` to add or edit a note on the
 cursor line, `:Revoir file` for a file-level comment, `:Revoir edit` and
 `:Revoir delete` on the note under the cursor, `:Revoir list` to pick a comment
 and jump to it, `:Revoir next` and `:Revoir prev` to move between notes,
-`:Revoir send` to send the stored comments, and `:Revoir clear` to discard them
-without sending. Select lines and run `:'<,'>Revoir note` to note the range; a
+`:Revoir send` to send the stored comments, `:Revoir close` to clear and close
+the review, and `:Revoir clear` to discard them without closing. Select lines
+and run `:'<,'>Revoir note` to note the range; a
 visual-mode mapping that runs `:Revoir note` notes the live selection without
-the explicit range. They are commands, not keymaps, so no normal-mode binding is
-added outside a review surface.
+the explicit range.
 
-The `add_comment` key also works in visual mode: select lines, then press it to
-comment on the whole range. Ranges are line-based, so a character-wise
-selection comments every line it touches. In a fugitive hunk the selection is
-mapped to file lines, and a selection spanning both sides of the diff is
-refused rather than guessed. The comment box sits under the last selected line
-and the range is highlighted with the `RevoirRange` highlight group (linked
-to `Visual` by default). Edit and delete find a range comment from any line it
-covers.
+The visual-mode `:Revoir note` mapping also comments on a whole range. Ranges
+are line-based, so a character-wise selection comments every line it touches.
+In a fugitive hunk the selection is mapped to file lines, and a selection
+spanning both sides of the diff is refused rather than guessed. The comment box
+sits under the last selected line and the range is highlighted with the
+`RevoirRange` highlight group (linked to `Visual` by default). Edit and delete
+find a range comment from any line it covers.
 
-`<localleader>` is resolved when the keys are installed, that is when a
-codediff session opens, so set `vim.g.maplocalleader` before you open
-codediff.
+In the comment popup, configured through `opts.keys`: >text
+  <C-p>            Insert an older past comment               key: prev_history
+  <C-n>            Move forward and restore the draft         key: next_history
+  <C-f>            Insert a reference to another file         key: reference
+  <C-w>            Focus the code preview to scroll            key: preview
+<
+Set a `key` option to `false` to disable that action. The diff buffers stay
+editable: no key the plugin sets shadows a normal Vim editing key. In a
+fugitive status buffer `:Revoir close` clears the comments without closing the
+tab you opened it in.
 
 Comment popup: |<C-s>| (or |<CR>| in normal mode) submits, |<Esc>| or |q|
 cancels. The file is previewed above the input in its own syntax, scrolled to
@@ -289,8 +282,7 @@ has no file to read back at that path.
 ================================================================================
 7. SENDING COMMENTS                                       *revoir-send*
 
-|<localleader>s| sends a markdown list; `:Revoir send` does the same from a
-buffer where no review keymap is installed. To discard the comments instead of
+`:Revoir send` sends a markdown list. To discard the comments instead of
 sending, run `:Revoir clear`. The header says what to do with the
 comments and names the state the line numbers refer to. When a send has more
 than one comment and at least one quote, it also names the quote as the anchor,
