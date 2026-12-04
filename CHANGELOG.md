@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.0](https://github.com/ruicsh/revoir.nvim/compare/v2.2.0...v2.3.0) (2026-12-04)
+
+
+### Features
+
+* **send:** anchor comments to symbols and quote ranges ([4bcdc79](https://github.com/ruicsh/revoir.nvim/commit/4bcdc798bcdd27dec1485ba764495d1f7bb212e9))
+
 ## [2.2.0](https://github.com/ruicsh/revoir.nvim/compare/v2.1.1...v2.2.0) (2026-12-03)
 
 
