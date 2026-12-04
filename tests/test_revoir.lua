@@ -1781,6 +1781,26 @@ local function main()
   store.delete(note.id)
   vim.cmd("bwipeout!")
 
+  -- `:'<,'>Revoir note` notes a selection. A normal buffer maps its rows
+  -- straight to file lines, so the command range becomes the note's range.
+  scoped(function()
+    local range_note_path = repo .. "/range-note.lua"
+    vim.fn.writefile({ "one", "two", "three", "four" }, range_note_path)
+    vim.cmd("edit " .. vim.fn.fnameescape(range_note_path))
+    vim.wait(100)
+    popup.open = function(_, callback)
+      callback("these lines are wrong")
+    end
+    vim.cmd("2,4Revoir note")
+    popup.open = note_popup
+    local range_note = store.get_at_line("range-note.lua", 2, "new")
+    assert(range_note, "a command range adds a range note")
+    eq(range_note.end_line, 4, "the note spans the command range")
+    eq(location.format(range_note), "range-note.lua:2-4", "range note location")
+    store.delete(range_note.id)
+    vim.cmd("bwipeout!")
+  end)
+
   -- Opening an explorer session leaves the cursor in the file list; revoir
   -- only moves into the diff pane when no panel owns the focus.
   local pane = vim.api.nvim_get_current_win()

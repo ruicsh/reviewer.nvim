@@ -25,7 +25,8 @@ Features:
 - The popup previews the file in place, with its syntax highlighting,
   scrolled to the commented lines, and dims the code behind the float
   while it is open
-- Notes on any line of any file in the repository (`:Revoir note`)
+- Notes on any line or range of any file in the repository (`:Revoir note`,
+  `:'<,'>Revoir note`)
 - Multi-line comments on a visual selection
 - File-level comments
 - Reuse a past comment text from the popup history
@@ -151,7 +152,8 @@ fugitive `:Git` status buffer ~
   unstaged comment on the same line are two different comments.
 
 any file buffer (`:Revoir note`) ~
-  `:Revoir note` adds a note on the cursor line without opening a diff. A note
+  `:Revoir note` adds a note on the cursor line without opening a diff. Select
+  lines and run `:'<,'>Revoir note` to note the whole range. A note
   is a working-tree line comment, so it shares identity with a working-tree
   diff comment on the same line. Its line is anchored with an extmark:
   inserting or deleting lines above it moves the note, and |:write| records the
@@ -193,8 +195,9 @@ buffer `close_review` clears the comments and detaches the keys; it does not
 close the tab you opened it in.
 
 In an ordinary file buffer use `:Revoir note` to add or edit a note on the
-cursor line, and `:Revoir send` to send the stored comments. They are commands,
-not keymaps, so no normal-mode binding is added outside a review surface.
+cursor line, and `:Revoir send` to send the stored comments. Select lines and
+run `:'<,'>Revoir note` to note the range. They are commands, not keymaps, so
+no normal-mode binding is added outside a review surface.
 
 The `add_comment` key also works in visual mode: select lines, then press it to
 comment on the whole range. Ranges are line-based, so a character-wise

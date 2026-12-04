@@ -181,10 +181,12 @@ function M.setup(opts)
   })
 
   vim.api.nvim_create_user_command("Revoir", function(args)
-    M._command(args.fargs)
+    local range = args.range > 0 and { args.line1, args.line2 } or nil
+    M._command(args.fargs, range)
   end, {
     nargs = "+",
-    desc = "Add a review note at the cursor line, or send the comments",
+    range = true,
+    desc = "Add a review note at the cursor line or selection, or send the comments",
     complete = function(arglead)
       return vim.tbl_filter(function(name)
         return name:find("^" .. vim.pesc(arglead)) ~= nil
@@ -198,9 +200,10 @@ end
 ---Run a `:Revoir` subcommand. The user command forwards its args here, so the
 ---dispatch is callable without registering the command.
 ---@param fargs string[]
-function M._command(fargs)
+---@param range? number[] explicit `:Revoir note` line range as `{ first, last }`
+function M._command(fargs, range)
   if fargs[1] == "note" then
-    require("revoir.comments").note()
+    require("revoir.comments").note(range and range[1], range and range[2])
     return
   end
   if fargs[1] == "send" then

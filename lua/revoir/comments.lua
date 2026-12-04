@@ -116,14 +116,38 @@ function M.add_at_cursor()
   end, store.history(), preview(label_at(pos), vim.api.nvim_win_get_cursor(0)[1]))
 end
 
----Add a note on the cursor line, or edit the note already there. The command
----entry point for files outside a diff: a normal buffer has no review keys, so
----`:Revoir note` is how a helper elsewhere gets a comment. In a diff or a
----status buffer it is the same action as the add key.
-function M.note()
+---Add a note on the cursor line or a line range, or edit the note on the cursor
+---line. The command entry point for files outside a diff: a normal buffer has no
+---review keys, so `:Revoir note` is how a helper elsewhere gets a comment. A
+---range from `:'<,'>Revoir note` notes those lines; the no-range form edits.
+---@param first? number 1-based first line of the range
+---@param last? number 1-based last line of the range
+function M.note(first, last)
   local source = sources.resolve()
   if not source then
     notify("Open a file in the repository first", vim.log.levels.WARN)
+    return
+  end
+
+  local bufnr = vim.api.nvim_get_current_buf()
+  if source.note_surface then
+    local root = source.repo_root and source.repo_root(bufnr)
+    if root then
+      -- A note in another repository must not re-key an in-flight review; same
+      -- guard as `_attach_buffer`. Close or send the review first.
+      if store.count() > 0 and store.root() ~= root then
+        notify("A review is in progress in another repository", vim.log.levels.WARN)
+        return
+      end
+      -- The command can run before the buffer's attach: key the store to this
+      -- file's repository so the note is not written to the cwd's one.
+      store.set_repo(root)
+      store.load()
+    end
+  end
+
+  if first then
+    M.add_range(first, last)
     return
   end
   if not source.note_surface then
@@ -131,20 +155,6 @@ function M.note()
     return
   end
 
-  local bufnr = vim.api.nvim_get_current_buf()
-  local root = source.repo_root and source.repo_root(bufnr)
-  if root then
-    -- A note in another repository must not re-key an in-flight review; same
-    -- guard as `_attach_buffer`. Close or send the review first.
-    if store.count() > 0 and store.root() ~= root then
-      notify("A review is in progress in another repository", vim.log.levels.WARN)
-      return
-    end
-    -- The command can run before the buffer's attach: key the store to this
-    -- file's repository so the note is not written to the cwd's one.
-    store.set_repo(root)
-    store.load()
-  end
   local pos = position.get()
   if not pos or pos.line < 1 then
     notify("Could not determine cursor position", vim.log.levels.WARN)
@@ -192,20 +202,27 @@ end
 ---Comment on the visual selection, stored as its first and last line. A source
 ---that can map the selection to file lines (a fugitive hunk) reports them, so
 ---buffer rows never leak into the store.
-function M.add_range()
+---@param first? number explicit first line; defaults to the visual selection
+---@param last? number explicit last line
+function M.add_range(first, last)
   local source = sources.resolve()
   local bufnr = vim.api.nvim_get_current_buf()
 
-  local start_row, end_row = M._visual_range()
+  local start_row, end_row
+  if first and last then
+    start_row, end_row = math.min(first, last), math.max(first, last)
+  else
+    start_row, end_row = M._visual_range()
+  end
   if not start_row or not end_row then
     notify("No line range selected", vim.log.levels.WARN)
     return
   end
 
-  local file, line, last, side, scope
+  local file, line, end_line, side, scope
   local resolved = position.range(start_row, end_row)
   if resolved then
-    file, line, last, side, scope = resolved.file, resolved.line, resolved.end_line, resolved.side, resolved.scope
+    file, line, end_line, side, scope = resolved.file, resolved.line, resolved.end_line, resolved.side, resolved.scope
   elseif source and source.range then
     -- The source knows how to map selections and refused this one: a selection
     -- spanning both sides of a diff has no single file range, and buffer rows
@@ -218,24 +235,24 @@ function M.add_range()
       notify("Could not determine cursor position", vim.log.levels.WARN)
       return
     end
-    file, line, last, side, scope = pos.file, start_row, end_row, pos.side, pos.scope
+    file, line, end_line, side, scope = pos.file, start_row, end_row, pos.side, pos.scope
   end
 
-  for lnum = line, last do
+  for lnum = line, end_line do
     if store.get_at_line(file, lnum, side, scope) then
       notify("Comment already exists in this range", vim.log.levels.WARN)
       return
     end
   end
 
-  local label = location.format({ file = file, line = line, end_line = last, side = side, scope = scope })
+  local label = location.format({ file = file, line = line, end_line = end_line, side = side, scope = scope })
 
   popup.open(nil, function(text)
     if text then
-      store.add(file, line, text, side, last, scope)
+      store.add(file, line, text, side, end_line, scope)
       refresh_marks(source, bufnr)
-      if last > line then
-        notify(string.format("Comment added on lines %d-%d", line, last), vim.log.levels.INFO)
+      if end_line > line then
+        notify(string.format("Comment added on lines %d-%d", line, end_line), vim.log.levels.INFO)
       else
         notify("Comment added", vim.log.levels.INFO)
       end
