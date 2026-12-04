@@ -829,9 +829,7 @@ local function main()
   store.clear()
   require("revoir").setup({})
   package.loaded["sidekick.cli"] = {
-    send = function(o)
-      sent_opts = o
-    end,
+    send = function() end,
   }
 
   -- Keymap options override defaults, keep unset defaults, and `false`
