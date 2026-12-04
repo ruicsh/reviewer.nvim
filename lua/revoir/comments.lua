@@ -359,6 +359,9 @@ end
 function M.edit_at_cursor()
   local source = sources.resolve()
   local bufnr = vim.api.nvim_get_current_buf()
+  if source and not prepare_note_surface(source, bufnr) then
+    return
+  end
   local comment = comment_at_cursor()
   if not comment then
     notify("No comment at cursor position", vim.log.levels.WARN)
@@ -379,6 +382,9 @@ end
 function M.delete_at_cursor()
   local source = sources.resolve()
   local bufnr = vim.api.nvim_get_current_buf()
+  if source and not prepare_note_surface(source, bufnr) then
+    return
+  end
   local comment = comment_at_cursor()
   if not comment then
     notify("No comment at cursor position", vim.log.levels.WARN)
@@ -396,6 +402,10 @@ end
 
 function M.goto_next()
   local source = sources.resolve()
+  local bufnr = vim.api.nvim_get_current_buf()
+  if source and not prepare_note_surface(source, bufnr) then
+    return
+  end
   local pos = position.get()
   if not pos then
     return
@@ -419,6 +429,10 @@ end
 
 function M.goto_prev()
   local source = sources.resolve()
+  local bufnr = vim.api.nvim_get_current_buf()
+  if source and not prepare_note_surface(source, bufnr) then
+    return
+  end
   local pos = position.get()
   if not pos then
     return
@@ -449,6 +463,11 @@ function M.jump_to(comment)
 end
 
 function M.list()
+  local source = sources.resolve()
+  local bufnr = vim.api.nvim_get_current_buf()
+  if source and not prepare_note_surface(source, bufnr) then
+    return
+  end
   local all = store.get_all()
   if #all == 0 then
     notify("No comments yet", vim.log.levels.INFO)

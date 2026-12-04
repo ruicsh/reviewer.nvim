@@ -161,7 +161,9 @@ any file buffer (`:Revoir note`) ~
   it; a selection that overlaps one note edits it and covers both ranges. Notes
   appear in |]n|, the comment list, and the send payload like any other comment.
   Normal buffers get no review keys, so `:Revoir file` adds or edits a
-  file-level comment, `:Revoir send` sends, and `:Revoir clear` discards without
+  file-level comment, `:Revoir edit` and `:Revoir delete` act on the note under
+  the cursor, `:Revoir list` picks a comment, `:Revoir next` and `:Revoir prev`
+  move between notes, `:Revoir send` sends, and `:Revoir clear` discards without
   sending.
 
 A source only has to map a buffer to `{ file, line, side, scope }`; the store,
@@ -197,12 +199,14 @@ buffer `close_review` clears the comments and detaches the keys; it does not
 close the tab you opened it in.
 
 In an ordinary file buffer use `:Revoir note` to add or edit a note on the
-cursor line, `:Revoir file` for a file-level comment, `:Revoir send` to send the
-stored comments, and `:Revoir clear` to discard them without sending. Select
-lines and run `:'<,'>Revoir note` to note the range; a visual-mode mapping that
-runs `:Revoir note` notes the live selection without the explicit range. They
-are commands, not keymaps, so no normal-mode binding is added outside a review
-surface.
+cursor line, `:Revoir file` for a file-level comment, `:Revoir edit` and
+`:Revoir delete` on the note under the cursor, `:Revoir list` to pick a comment
+and jump to it, `:Revoir next` and `:Revoir prev` to move between notes,
+`:Revoir send` to send the stored comments, and `:Revoir clear` to discard them
+without sending. Select lines and run `:'<,'>Revoir note` to note the range; a
+visual-mode mapping that runs `:Revoir note` notes the live selection without
+the explicit range. They are commands, not keymaps, so no normal-mode binding is
+added outside a review surface.
 
 The `add_comment` key also works in visual mode: select lines, then press it to
 comment on the whole range. Ranges are line-based, so a character-wise

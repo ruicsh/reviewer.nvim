@@ -186,41 +186,63 @@ function M.setup(opts)
   end, {
     nargs = "+",
     range = true,
-    desc = "Add a review note or file comment, send the comments, or clear them",
+    desc = "Add, edit, delete, list, navigate, send, or clear review comments",
     complete = function(arglead)
       return vim.tbl_filter(function(name)
         return name:find("^" .. vim.pesc(arglead)) ~= nil
-      end, { "note", "file", "send", "clear" })
+      end, { "note", "file", "edit", "delete", "list", "next", "prev", "send", "clear" })
     end,
   })
 
   initialized = true
 end
 
+---Subcommand table: adding one does not grow another conditional in the
+---dispatcher. Handlers run at call time so `M.clear` and `comments` can be
+---defined after this table.
+local subcommands = {
+  note = function(range)
+    require("revoir.comments").note(range and range[1], range and range[2])
+  end,
+  file = function()
+    require("revoir.comments").file_comment()
+  end,
+  edit = function()
+    require("revoir.comments").edit_at_cursor()
+  end,
+  delete = function()
+    require("revoir.comments").delete_at_cursor()
+  end,
+  list = function()
+    require("revoir.comments").list()
+  end,
+  next = function()
+    require("revoir.comments").goto_next()
+  end,
+  prev = function()
+    require("revoir.comments").goto_prev()
+  end,
+  send = function()
+    send.to_sidekick()
+  end,
+  clear = function()
+    M.clear()
+  end,
+}
+
 ---Run a `:Revoir` subcommand. The user command forwards its args here, so the
 ---dispatch is callable without registering the command.
 ---@param fargs string[]
 ---@param range? number[] explicit `:Revoir note` line range as `{ first, last }`
 function M._command(fargs, range)
-  if fargs[1] == "note" then
-    require("revoir.comments").note(range and range[1], range and range[2])
-    return
-  end
-  if fargs[1] == "file" then
-    require("revoir.comments").file_comment()
-    return
-  end
-  if fargs[1] == "send" then
-    send.to_sidekick()
-    return
-  end
-  if fargs[1] == "clear" then
-    M.clear()
+  local run = subcommands[fargs[1]]
+  if run then
+    run(range)
     return
   end
   notify.notify(
     string.format(
-      "Unknown :Revoir subcommand %q; use :Revoir note, :Revoir file, :Revoir send, or :Revoir clear",
+      "Unknown :Revoir subcommand %q; use :Revoir note, file, edit, delete, list, next, prev, send, or clear",
       fargs[1] or ""
     ),
     vim.log.levels.WARN

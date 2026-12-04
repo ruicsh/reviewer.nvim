@@ -1911,6 +1911,62 @@ local function main()
     vim.api.nvim_buf_delete(scratch, { force = true })
   end)
 
+  -- `:Revoir edit`, `:Revoir delete`, and `:Revoir list` work in an ordinary
+  -- file buffer, where no review keymaps are installed.
+  scoped(function()
+    local command_path = repo .. "/command-note.lua"
+    vim.fn.writefile({ "one", "two", "three", "four" }, command_path)
+    vim.cmd("edit " .. vim.fn.fnameescape(command_path))
+    vim.wait(100)
+
+    popup.open = function(_, callback)
+      callback("first draft")
+    end
+    vim.api.nvim_win_set_cursor(0, { 2, 0 })
+    vim.cmd("Revoir note")
+
+    popup.open = function(initial, callback)
+      eq(initial, "first draft", "edit reopens the note under the cursor")
+      callback("second draft")
+    end
+    vim.cmd("Revoir edit")
+    popup.open = note_popup
+    eq(store.get_at_line("command-note.lua", 2, "new").text, "second draft", "edit updates the note")
+
+    local saved_select = vim.ui.select
+    vim.ui.select = function(_, _, on_choice)
+      on_choice("Yes")
+    end
+    vim.cmd("Revoir delete")
+    eq(store.get_at_line("command-note.lua", 2, "new"), nil, "delete removes the note")
+
+    store.add("command-note.lua", 1, "top")
+    store.add("command-note.lua", 3, "bottom")
+    vim.api.nvim_win_set_cursor(0, { 4, 0 })
+    vim.ui.select = function(items, _, on_choice)
+      local chosen
+      for _, item in ipairs(items) do
+        if item.comment.line == 1 then
+          chosen = item
+        end
+      end
+      on_choice(chosen)
+    end
+    vim.cmd("Revoir list")
+    vim.ui.select = saved_select
+    eq(vim.api.nvim_win_get_cursor(0)[1], 1, "list jumps to the chosen comment")
+
+    vim.cmd("Revoir next")
+    eq(vim.api.nvim_win_get_cursor(0)[1], 3, "next moves to the following comment")
+    vim.cmd("Revoir prev")
+    eq(vim.api.nvim_win_get_cursor(0)[1], 1, "prev moves to the preceding comment")
+
+    for _, comment in ipairs(store.get_all()) do
+      store.delete(comment.id)
+    end
+    vim.cmd("bwipeout!")
+  end)
+
   -- Opening an explorer session leaves the cursor in the file list; revoir
   -- only moves into the diff pane when no panel owns the focus.
   local pane = vim.api.nvim_get_current_win()
