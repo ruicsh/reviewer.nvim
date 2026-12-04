@@ -22,11 +22,23 @@ Branch-scoped review layer for [codediff.nvim](https://github.com/esmuellert/cod
     { "folke/sidekick.nvim", optional = true },
   },
   event = "VeryLazy",
+  -- Optional: the old default keymaps. Drop this table to map `:Revoir` yourself.
+  keys = {
+    { "<localleader>a", "<cmd>Revoir note<cr>", mode = { "n", "x" }, desc = "Add review comment" },
+    { "<localleader>A", "<cmd>Revoir file<cr>", desc = "File comment" },
+    { "<localleader>e", "<cmd>Revoir edit<cr>", desc = "Edit comment" },
+    { "<localleader>d", "<cmd>Revoir delete<cr>", desc = "Delete comment" },
+    { "<localleader>l", "<cmd>Revoir list<cr>", desc = "List comments" },
+    { "]n", "<cmd>Revoir next<cr>", desc = "Next comment" },
+    { "[n", "<cmd>Revoir prev<cr>", desc = "Previous comment" },
+    { "<localleader>s", "<cmd>Revoir send<cr>", desc = "Send comments" },
+    { "<localleader>q", "<cmd>Revoir close<cr>", desc = "Close review" },
+  },
   opts = {},
 }
 ```
 
-Load revoir before opening a review surface (`VeryLazy` or `lazy = false`). It follows the current codediff tab and installs no keymaps: every action is a `:Revoir` command. sidekick loads on demand and is only needed to send without a custom sink.
+Load revoir before opening a review surface (`VeryLazy` or `lazy = false`). It follows the current codediff tab and installs no keymaps itself: every action is a `:Revoir` command, and the optional `keys` table maps them. sidekick loads on demand and is only needed to send without a custom sink.
 
 Semantic versioning (`vX.Y.Z`, release-please changelog). Pin a `version` range or tag instead of `main`.
 
@@ -77,27 +89,7 @@ opts = {
 
 ## Keys
 
-Map the commands yourself; this lazy.nvim `keys` table keeps the old defaults:
-
-```lua
-{
-  "ruicsh/revoir.nvim",
-  keys = {
-    { "<localleader>a", "<cmd>Revoir note<cr>", mode = { "n", "x" }, desc = "Add review comment" },
-    { "<localleader>A", "<cmd>Revoir file<cr>", desc = "File comment" },
-    { "<localleader>e", "<cmd>Revoir edit<cr>", desc = "Edit comment" },
-    { "<localleader>d", "<cmd>Revoir delete<cr>", desc = "Delete comment" },
-    { "<localleader>l", "<cmd>Revoir list<cr>", desc = "List comments" },
-    { "]n", "<cmd>Revoir next<cr>", desc = "Next comment" },
-    { "[n", "<cmd>Revoir prev<cr>", desc = "Previous comment" },
-    { "<localleader>s", "<cmd>Revoir send<cr>", desc = "Send comments" },
-    { "<localleader>q", "<cmd>Revoir close<cr>", desc = "Close review" },
-  },
-  opts = {},
-}
-```
-
-These are global: `]n`/`[n` claim the key in every buffer. Use leader keys, or `ft = "fugitive"` for next/prev, to scope them; codediff panes carry the reviewed file's filetype, so `ft` cannot.
+Map the commands yourself; the `keys` table in the spec above keeps the old defaults. They are global: `]n`/`[n` claim the key in every buffer. Use leader keys, or `ft = "fugitive"` for next/prev, to scope them; codediff panes carry the reviewed file's filetype, so `ft` cannot.
 
 In visual mode ranges are line-based, so a character-wise selection comments every line it touches. The box sits under the last selected line (`RevoirRange`, linked to `Visual`). A selection spanning both sides of a fugitive hunk is refused; inside a hunk, lines map to file lines. Edit/delete find a range from any covered line. Popup keys are configured through `opts.keys`.
 
