@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.0](https://github.com/ruicsh/revoir.nvim/compare/v2.3.0...v2.4.0) (2026-12-04)
+
+
+### Features
+
+* **command:** add :Revoir send ([95b4f24](https://github.com/ruicsh/revoir.nvim/commit/95b4f2488b0fc1aa2ba0c64ea35763eb2eb9dd3b))
+
 ## [2.3.0](https://github.com/ruicsh/revoir.nvim/compare/v2.2.0...v2.3.0) (2026-12-04)
 
 
