@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.5.0](https://github.com/ruicsh/revoir.nvim/compare/v2.4.0...v2.5.0) (2026-12-04)
+
+
+### Features
+
+* **command:** note the selection range with :Revoir note ([be8485a](https://github.com/ruicsh/revoir.nvim/commit/be8485a52830fba00f5db68489615c10ed73818f))
+
 ## [2.4.0](https://github.com/ruicsh/revoir.nvim/compare/v2.3.0...v2.4.0) (2026-12-04)
 
 
