@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.6.0](https://github.com/ruicsh/revoir.nvim/compare/v2.5.0...v2.6.0) (2026-12-04)
+
+
+### Features
+
+* **command:** add :Revoir file and :Revoir clear ([5271555](https://github.com/ruicsh/revoir.nvim/commit/52715556468204a448bf4498bf8860a92e0ae4fe))
+
 ## [2.5.0](https://github.com/ruicsh/revoir.nvim/compare/v2.4.0...v2.5.0) (2026-12-04)
 
 
