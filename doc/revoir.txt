@@ -157,7 +157,8 @@ any file buffer (`:Revoir note`) ~
   inserting or deleting lines above it moves the note, and |:write| records the
   new line number. Running the command on a line that already has a note edits
   it. Notes appear in |]n|, the comment list, and the send payload like any
-  other comment.
+  other comment. Normal buffers get no review keys, so send from one with
+  `:Revoir send`.
 
 A source only has to map a buffer to `{ file, line, side, scope }`; the store,
 the popup, the marks, and the send payload are shared. Forge review plugins
@@ -191,9 +192,9 @@ editing key, so you can fix the file in the codediff pane. In a fugitive status
 buffer `close_review` clears the comments and detaches the keys; it does not
 close the tab you opened it in.
 
-In an ordinary file buffer use `:Revoir note`: it adds or edits a note on the
-cursor line. It is a command, not a keymap, so no normal-mode binding is added
-outside a review surface.
+In an ordinary file buffer use `:Revoir note` to add or edit a note on the
+cursor line, and `:Revoir send` to send the stored comments. They are commands,
+not keymaps, so no normal-mode binding is added outside a review surface.
 
 The `add_comment` key also works in visual mode: select lines, then press it to
 comment on the whole range. Ranges are line-based, so a character-wise
@@ -276,7 +277,8 @@ has no file to read back at that path.
 ================================================================================
 7. SENDING COMMENTS                                       *revoir-send*
 
-|<localleader>s| sends a markdown list. The header says what to do with the
+|<localleader>s| sends a markdown list; `:Revoir send` does the same from a
+buffer where no review keymap is installed. The header says what to do with the
 comments and names the state the line numbers refer to. When a send has more
 than one comment and at least one quote, it also names the quote as the anchor,
 because an earlier edit can move a later line. A new-side reference names the

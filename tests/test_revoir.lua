@@ -525,6 +525,23 @@ local function main()
   eq(#vim.fn.glob(vim.fn.stdpath("data") .. "/revoir/*feature-x.json", false, true), 0, "send removes store file")
   assert(#store.history() > 0, "sending a review keeps the comment history for reuse")
 
+  -- `:Revoir send` is the send path for buffers with no keymap, such as a file
+  -- noted with `:Revoir note`.
+  scoped(function()
+    local command_sent
+    local saved_sidekick = package.loaded["sidekick.cli"]
+    package.loaded["sidekick.cli"] = {
+      send = function(opts)
+        command_sent = flatten(opts.text)
+      end,
+    }
+    store.add("src/a.lua", 3, "sent by command", "new")
+    require("revoir")._command({ "send" })
+    assert(command_sent and command_sent:find("sent by command", 1, true), ":Revoir send sends the stored comments")
+    eq(store.count(), 0, ":Revoir send clears the comments")
+    package.loaded["sidekick.cli"] = saved_sidekick
+  end)
+
   -- A comment records the code at its line and the HEAD it was written at, so a
   -- later send can tell when the agent moved that code.
   vim.fn.writefile({ "local one = 1", "local two = 2", "local three = 3" }, repo .. "/anchored.lua")

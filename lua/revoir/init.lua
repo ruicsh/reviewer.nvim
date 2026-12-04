@@ -181,22 +181,36 @@ function M.setup(opts)
   })
 
   vim.api.nvim_create_user_command("Revoir", function(args)
-    if args.fargs[1] == "note" then
-      require("revoir.comments").note()
-      return
-    end
-    notify(string.format("Unknown :Revoir subcommand %q; use :Revoir note", args.fargs[1] or ""), vim.log.levels.WARN)
+    M._command(args.fargs)
   end, {
     nargs = "+",
-    desc = "Add a review note at the cursor line",
+    desc = "Add a review note at the cursor line, or send the comments",
     complete = function(arglead)
       return vim.tbl_filter(function(name)
         return name:find("^" .. vim.pesc(arglead)) ~= nil
-      end, { "note" })
+      end, { "note", "send" })
     end,
   })
 
   initialized = true
+end
+
+---Run a `:Revoir` subcommand. The user command forwards its args here, so the
+---dispatch is callable without registering the command.
+---@param fargs string[]
+function M._command(fargs)
+  if fargs[1] == "note" then
+    require("revoir.comments").note()
+    return
+  end
+  if fargs[1] == "send" then
+    send.to_sidekick()
+    return
+  end
+  notify(
+    string.format("Unknown :Revoir subcommand %q; use :Revoir note or :Revoir send", fargs[1] or ""),
+    vim.log.levels.WARN
+  )
 end
 
 ---Attach revoir to a fugitive status buffer and key the store to its repo.

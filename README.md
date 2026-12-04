@@ -48,7 +48,7 @@ Staged and unstaged are separate scopes: the same line in both is two comments. 
 
 codediff panes not showing the working tree get the same scopes: `staged`, `commit:abc1234`, `rev:abc1234..def5678`, `conflict:2`. Working-tree diffs stay unscoped.
 
-`:Revoir note` adds a note on the cursor line in any repository file buffer without opening a diff. Notes are working-tree line comments, so a note and a working-tree diff comment on one line are one comment. An extmark anchors the note: inserts or deletes above move it, and `:write` records the new line. Running the command again on a noted line edits it. Notes appear in `[n`/`]n`, the comment list, and the send payload.
+`:Revoir note` adds a note on the cursor line in any repository file buffer without opening a diff. Notes are working-tree line comments, so a note and a working-tree diff comment on one line are one comment. An extmark anchors the note: inserts or deletes above move it, and `:write` records the new line. Running the command again on a noted line edits it. Notes appear in `[n`/`]n`, the comment list, and the send payload. Normal buffers get no review keymaps, so send from one with `:Revoir send` (the same action as `<localleader>s` in a diff).
 
 ## Options
 
