@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.1](https://github.com/ruicsh/revoir.nvim/compare/v3.0.0...v3.0.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **hooks:** detect the closed review tab on Neovim 0.10 ([e67d240](https://github.com/ruicsh/revoir.nvim/commit/e67d24022b4ac8b8c13f84048127afed5ff2ddca))
+
 ## [3.0.0](https://github.com/ruicsh/revoir.nvim/compare/v2.6.0...v3.0.0) (2026-12-04)
 
 
