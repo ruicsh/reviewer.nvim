@@ -149,7 +149,7 @@ make test-fugitive  # end-to-end against a real fugitive status buffer
 make test-codediff  # end-to-end against a real codediff session
 ```
 
-- `tests/test_revoir.lua`: store CRUD, branch paths, scope isolation, fugitive positions, notes, popup, markdown shape, stale-anchor check.
+- `tests/revoir/`: store CRUD, branch paths, scope isolation, fugitive positions, marks, popup, send payload, notes, health check. `tests/test_revoir.lua` runs the specs in order.
 - `tests/test_fugitive.lua`: real `:Git` buffer; hunk expand, cursor mapping, marks through rebuild. Skips without vim-fugitive.
 - `tests/test_codediff.lua`: real `:CodeDiff` session; revision panes. Skips without codediff.nvim.
 
