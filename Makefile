@@ -3,6 +3,12 @@
 
 .PHONY: test test-file test-fugitive test-codediff lint format check demo help
 
+# Where the end-to-end tests find vim-fugitive and codediff.nvim. CI clones them
+# into a temp directory and overrides DEPS_DIR; locally this defaults to
+# lazy.nvim's install path.
+DEPS_DIR ?= $(HOME)/.local/share/nvim/lazy
+export REVOIR_TEST_DEPS := $(DEPS_DIR)
+
 # Default target
 .DEFAULT_GOAL := help
 

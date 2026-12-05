@@ -16,6 +16,9 @@ local function find_codediff()
     vim.fn.stdpath("data") .. "/lazy/codediff.nvim",
     vim.fn.expand("~/.local/share/nvim/lazy/codediff.nvim"),
   }
+  if vim.env.REVOIR_TEST_DEPS then
+    table.insert(candidates, 1, vim.env.REVOIR_TEST_DEPS .. "/codediff.nvim")
+  end
   for _, dir in ipairs(candidates) do
     if vim.fn.isdirectory(dir) == 1 and vim.fn.filereadable(dir .. "/lua/codediff/init.lua") == 1 then
       return dir

@@ -11,6 +11,9 @@ local function find_fugitive()
     vim.fn.stdpath("data") .. "/lazy/vim-fugitive",
     vim.fn.expand("~/.local/share/nvim/lazy/vim-fugitive"),
   }
+  if vim.env.REVOIR_TEST_DEPS then
+    table.insert(candidates, 1, vim.env.REVOIR_TEST_DEPS .. "/vim-fugitive")
+  end
   for _, dir in ipairs(candidates) do
     if vim.fn.isdirectory(dir) == 1 and vim.fn.filereadable(dir .. "/plugin/fugitive.vim") == 1 then
       return dir
